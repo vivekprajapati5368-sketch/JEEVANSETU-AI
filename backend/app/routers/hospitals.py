@@ -46,13 +46,18 @@ def get_hospitals(
 
     hospitals = query.all()
     
-    # If coordinates provided, sort by distance
+    # If coordinates provided, compute exact distance and sort
+    results = []
+    for h in hospitals:
+        dist = haversine_km(lat, lng, h.latitude, h.longitude) if (lat is not None and lng is not None) else None
+        h_resp = HospitalResponse.model_validate(h)
+        h_resp.distance_km = dist
+        results.append(h_resp)
+        
     if lat is not None and lng is not None:
-        hospitals = sorted(
-            hospitals,
-            key=lambda h: haversine_km(lat, lng, h.latitude, h.longitude)
-        )
-    return hospitals
+        results.sort(key=lambda x: x.distance_km if x.distance_km is not None else 999999)
+        
+    return results
 
 @router.get("/{hospital_id}", response_model=HospitalResponse)
 def get_hospital_detail(hospital_id: int, db: Session = Depends(get_db)):

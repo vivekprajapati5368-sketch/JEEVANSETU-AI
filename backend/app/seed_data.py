@@ -9,12 +9,7 @@ from backend.app.models import (
 from backend.app.security import get_password_hash
 
 def seed_database(db: Session):
-    # Check if already seeded
-    if db.query(Hospital).first():
-        return
-
-    print("--- Seeding JEEVANSETU AI Database with Production-Grade Demo Data ---")
-
+    existing_hospitals = {h.name for h in db.query(Hospital).all()}
     default_password = get_password_hash("Password@123")
 
     # 1. Hospitals (Delhi NCR)
@@ -114,15 +109,150 @@ def seed_database(db: Session):
             "has_icu": True,
             "has_blood_bank": True,
             "rating": 4.7
+        },
+        # Kolkata Medical Infrastructure
+        {
+            "name": "Nil Ratan Sircar (NRS) Medical College and Hospital",
+            "hospital_type": "Government",
+            "address": "138, Acharya Jagadish Chandra Bose Road, Sealdah",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "pincode": "700014",
+            "latitude": 22.5638,
+            "longitude": 88.3704,
+            "phone": "+91-33-22860033",
+            "emergency_helpline": "102 / 033-22860033",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.8
+        },
+        {
+            "name": "IPGMER and SSKM Hospital",
+            "hospital_type": "Government",
+            "address": "244, Acharya Jagadish Chandra Bose Road, Bhowanipore",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "pincode": "700020",
+            "latitude": 22.5394,
+            "longitude": 88.3427,
+            "phone": "+91-33-22231589",
+            "emergency_helpline": "102 / 033-22041100",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.9
+        },
+        {
+            "name": "Apollo Gleneagles Hospitals, Kolkata",
+            "hospital_type": "Private",
+            "address": "58, Canal Circular Road, Kadapara, Phool Bagan",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "pincode": "700054",
+            "latitude": 22.5726,
+            "longitude": 88.4038,
+            "phone": "+91-33-23203040",
+            "emergency_helpline": "1066 / 033-23202122",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.8
+        },
+        {
+            "name": "AMRI Hospitals, Dhakuria",
+            "hospital_type": "Private",
+            "address": "P-4 & 5, CIT Scheme LXXII, Block A, Gariahat",
+            "city": "Kolkata",
+            "state": "West Bengal",
+            "pincode": "700029",
+            "latitude": 22.5085,
+            "longitude": 88.3662,
+            "phone": "+91-33-66800000",
+            "emergency_helpline": "033-66800001",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.7
+        },
+        # Mumbai Emergency Hubs
+        {
+            "name": "King Edward Memorial (KEM) Hospital & GSMC",
+            "hospital_type": "Government",
+            "address": "Acharya Donde Marg, Parel",
+            "city": "Mumbai",
+            "state": "Maharashtra",
+            "pincode": "400012",
+            "latitude": 19.0024,
+            "longitude": 72.8427,
+            "phone": "+91-22-24107000",
+            "emergency_helpline": "102 / 022-24107400",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.8
+        },
+        {
+            "name": "Lilavati Hospital & Research Centre",
+            "hospital_type": "Private",
+            "address": "A-791, Bandra Reclamation, Bandra West",
+            "city": "Mumbai",
+            "state": "Maharashtra",
+            "pincode": "400050",
+            "latitude": 19.0515,
+            "longitude": 72.8295,
+            "phone": "+91-22-26751000",
+            "emergency_helpline": "022-26568000",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.8
+        },
+        # Bengaluru Emergency Infrastructure
+        {
+            "name": "Victoria Hospital (BMCRI)",
+            "hospital_type": "Government",
+            "address": "Fort Road, near City Market, Kalasipalya",
+            "city": "Bengaluru",
+            "state": "Karnataka",
+            "pincode": "560002",
+            "latitude": 12.9634,
+            "longitude": 77.5746,
+            "phone": "+91-80-26701150",
+            "emergency_helpline": "102 / 080-26701155",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.7
+        },
+        {
+            "name": "Manipal Hospital, Old Airport Road",
+            "hospital_type": "Private",
+            "address": "98, HAL Old Airport Road, Kodihalli",
+            "city": "Bengaluru",
+            "state": "Karnataka",
+            "pincode": "560017",
+            "latitude": 12.9592,
+            "longitude": 77.6534,
+            "phone": "+91-80-25024444",
+            "emergency_helpline": "080-25023333",
+            "is_trauma_center": True,
+            "has_icu": True,
+            "has_blood_bank": True,
+            "rating": 4.9
         }
     ]
 
     hospitals_objs = []
     for hd in hospitals_data:
-        h = Hospital(**hd)
-        db.add(h)
-        hospitals_objs.append(h)
+        if hd["name"] not in existing_hospitals:
+            h = Hospital(**hd)
+            db.add(h)
+            hospitals_objs.append(h)
     db.commit()
+
+    if not hospitals_objs and existing_hospitals:
+        return
 
     # 2. Hospital Beds and Blood Banks
     categories = [
@@ -185,22 +315,25 @@ def seed_database(db: Session):
     ]
 
     ambulance_objs = []
-    for ad in ambulances_data:
-        amb = Ambulance(
-            vehicle_number=ad["vehicle_number"],
-            ambulance_type=ad["type"],
-            driver_name=ad["driver"],
-            driver_phone=ad["phone"],
-            current_lat=ad["lat"],
-            current_lng=ad["lng"],
-            hospital_id=hospitals_objs[ad["h_idx"]].id,
-            current_status=ad["status"],
-            speed_kmh=0.0,
-            fuel_level=88
-        )
-        db.add(amb)
-        ambulance_objs.append(amb)
-    db.commit()
+    if db.query(Ambulance).count() == 0:
+        for ad in ambulances_data:
+            amb = Ambulance(
+                vehicle_number=ad["vehicle_number"],
+                ambulance_type=ad["type"],
+                driver_name=ad["driver"],
+                driver_phone=ad["phone"],
+                current_lat=ad["lat"],
+                current_lng=ad["lng"],
+                hospital_id=hospitals_objs[ad["h_idx"]].id if ad["h_idx"] < len(hospitals_objs) else 1,
+                current_status=ad["status"],
+                speed_kmh=0.0,
+                fuel_level=88
+            )
+            db.add(amb)
+            ambulance_objs.append(amb)
+        db.commit()
+    else:
+        ambulance_objs = db.query(Ambulance).all()
 
     # 4. Doctors
     doctors_data = [

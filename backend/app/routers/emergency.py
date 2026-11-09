@@ -12,8 +12,9 @@ from backend.app.models import (
     AuditLog, User
 )
 from backend.app.schemas import (
-    EmergencyCreate, EmergencyResponse, EmergencyDispatch, EmergencyStatusUpdate
+    EmergencyCreate, EmergencyResponse, EmergencyDispatch, EmergencyStatusUpdate, HospitalResponse
 )
+from backend.app.routers.hospitals import haversine_km
 from backend.app.services.websocket_manager import ws_manager
 from backend.app.services.ml_predictor import ml_predictor
 from backend.app.security import get_current_user
@@ -82,6 +83,17 @@ async def create_emergency_sos(report_in: EmergencyCreate, db: Session = Depends
     })
 
     return emergency
+
+@router.get("/recommend-nearby-hospital")
+def recommend_nearby_hospital(lat: float, lng: float, db: Session = Depends(get_db)):
+    hospitals = db.query(Hospital).all()
+    if not hospitals:
+        raise HTTPException(status_code=404, detail="No registered emergency hospitals available")
+    closest = min(hospitals, key=lambda h: haversine_km(lat, lng, h.latitude, h.longitude))
+    dist = haversine_km(lat, lng, closest.latitude, closest.longitude)
+    h_resp = HospitalResponse.model_validate(closest)
+    h_resp.distance_km = dist
+    return {"hospital": h_resp, "distance_km": dist}
 
 @router.get("", response_model=List[EmergencyResponse])
 def list_emergencies(

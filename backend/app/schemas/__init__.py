@@ -74,6 +74,7 @@ class HospitalResponse(HospitalBase):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
+    distance_km: Optional[float] = None
     created_at: datetime
     beds: Optional[List[HospitalBedResponse]] = []
 
