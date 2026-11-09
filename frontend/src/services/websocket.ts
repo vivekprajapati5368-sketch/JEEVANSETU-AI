@@ -9,9 +9,13 @@ class WebSocketClient {
   private pingInterval: any = null;
 
   constructor() {
-    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    const host = import.meta.env.VITE_WS_URL || `${wsProto}//${window.location.hostname}:8000`;
-    this.url = `${host}/ws`;
+    if (import.meta.env.VITE_WS_URL) {
+      this.url = `${import.meta.env.VITE_WS_URL}/ws`;
+    } else {
+      const wsProto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+      const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
+      this.url = `${wsProto}//${hostname}:8000/ws`;
+    }
   }
 
   public connect() {
