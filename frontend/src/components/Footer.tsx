@@ -1,6 +1,7 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { ShieldCheck, PhoneCall, Heart, MapPin, Activity, Award } from 'lucide-react';
+import { ShieldCheck, Activity, Award } from 'lucide-react';
+import { Logo } from './Logo';
 
 export const Footer: React.FC = () => {
   return (
@@ -9,12 +10,7 @@ export const Footer: React.FC = () => {
         <div className="grid grid-cols-1 md:grid-cols-4 gap-10 pb-12 border-b border-slate-800">
           {/* Brand Info */}
           <div className="space-y-4">
-            <div className="flex items-center gap-2.5">
-              <div className="w-9 h-9 rounded-xl bg-brand-600 flex items-center justify-center text-white shadow-card font-black text-lg">
-                <span className="font-mono">JS</span>
-              </div>
-              <span className="font-extrabold text-xl text-white tracking-tight">JEEVANSETU AI</span>
-            </div>
+            <Logo size="lg" variant="light" />
             <p className="text-xs text-slate-400 leading-relaxed">
               Autonomous integrated emergency healthcare, smart ambulance tracking, and hospital pre-alert network.
               Reducing avoidable transit delays to save precious lives during the golden hour.

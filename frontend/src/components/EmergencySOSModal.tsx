@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldAlert, PhoneCall, MapPin, AlertCircle, Camera, Check, X, ArrowRight, User } from 'lucide-react';
+import { ShieldAlert, PhoneCall, MapPin, Check, X, ArrowRight, Navigation, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
 import { LeafletMap } from './LeafletMap';
+import { useUserLocation } from '../contexts/LocationContext';
 
 interface EmergencySOSModalProps {
   isOpen: boolean;
@@ -27,31 +28,37 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
   onClose,
   onSuccessSOS,
 }) => {
+  const { location, detectLiveLocation } = useUserLocation();
+
   const [callerName, setCallerName] = useState('Anonymous Good Samaritan');
   const [callerPhone, setCallerPhone] = useState('+91-9876543210');
   const [accidentType, setAccidentType] = useState('Road Accident');
   const [severity, setSeverity] = useState<'CRITICAL' | 'HIGH' | 'MEDIUM' | 'LOW'>('CRITICAL');
   const [injuredCount, setInjuredCount] = useState(1);
   const [description, setDescription] = useState('');
-  const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 28.5700, lng: 77.2080 });
-  const [locationName, setLocationName] = useState('Auto-detecting GPS...');
+  const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: location.lat, lng: location.lng });
+  const [locationName, setLocationName] = useState(location.address);
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isLocating, setIsLocating] = useState(false);
   const [submittedEmergency, setSubmittedEmergency] = useState<any | null>(null);
 
   useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => {
-          setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude });
-          setLocationName(`GPS Coordinates: ${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)}`);
-        },
-        () => {
-          setLocationName('Ring Road, South Delhi (Default Station Coordinates)');
-        }
-      );
+    if (location) {
+      setCoords({ lat: location.lat, lng: location.lng });
+      setLocationName(location.address);
     }
-  }, []);
+  }, [location]);
+
+  const handleRefreshGPS = async () => {
+    setIsLocating(true);
+    const newLoc = await detectLiveLocation(false);
+    if (newLoc) {
+      setCoords({ lat: newLoc.lat, lng: newLoc.lng });
+      setLocationName(newLoc.address);
+    }
+    setIsLocating(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,12 +125,12 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                 <span className="font-bold text-slate-800">{submittedEmergency.injured_count} person(s)</span>
               </div>
               <div className="flex justify-between border-b border-slate-200 pb-2">
-                <span className="text-slate-500">AI Priority Score:</span>
-                <span className="font-bold text-emergency-600">{submittedEmergency.ai_triage_score}/100</span>
+                <span className="text-slate-500">Dispatch Location:</span>
+                <span className="font-bold text-slate-800">{submittedEmergency.address}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Coordinates:</span>
-                <span className="font-mono text-slate-700">{submittedEmergency.latitude}, {submittedEmergency.longitude}</span>
+                <span className="font-mono text-slate-700">{submittedEmergency.latitude.toFixed(5)}, {submittedEmergency.longitude.toFixed(5)}</span>
               </div>
             </div>
 
@@ -153,7 +160,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                 </div>
                 <div>
                   <h3 className="text-lg font-black text-slate-900 tracking-tight">ONE-TAP PUBLIC EMERGENCY SOS</h3>
-                  <p className="text-xs text-slate-500">Public welfare dispatch • No registration required</p>
+                  <p className="text-xs text-slate-500">Live GPS Area Dispatch • Zero registration required</p>
                 </div>
               </div>
               <a
@@ -162,6 +169,68 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
               >
                 <PhoneCall className="w-3.5 h-3.5" /> Call India 112
               </a>
+            </div>
+
+            {/* LIVE GPS LOCATION BOX */}
+            <div className="bg-brand-50/70 border border-brand-200 rounded-xl p-3 text-xs space-y-2">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-brand-900 flex items-center gap-1.5">
+                  <Navigation className="w-3.5 h-3.5 text-brand-600 animate-pulse" />
+                  Your Live Detected Emergency Location
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRefreshGPS}
+                  disabled={isLocating}
+                  className="text-[11px] font-bold text-brand-700 hover:text-brand-900 flex items-center gap-1 underline"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isLocating ? 'animate-spin' : ''}`} />
+                  {isLocating ? 'Acquiring GPS...' : 'Refine Live GPS'}
+                </button>
+              </div>
+
+              <input
+                type="text"
+                required
+                value={locationName}
+                onChange={(e) => setLocationName(e.target.value)}
+                className="w-full text-xs p-2.5 rounded-lg border border-brand-200 text-slate-900 bg-white font-medium"
+                placeholder="Incident street address, landmark or flyover"
+              />
+
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>Lat: {coords.lat.toFixed(5)}, Lng: {coords.lng.toFixed(5)}</span>
+                <button
+                  type="button"
+                  onClick={() => setShowMapPicker(!showMapPicker)}
+                  className="font-bold text-brand-600 hover:underline"
+                >
+                  {showMapPicker ? 'Close Map' : 'Adjust Pin on Map'}
+                </button>
+              </div>
+
+              {showMapPicker && (
+                <div className="mt-2 h-44 rounded-xl overflow-hidden border border-slate-300">
+                  <LeafletMap
+                    center={[coords.lat, coords.lng]}
+                    zoom={15}
+                    markers={[
+                      {
+                        id: 'picker',
+                        lat: coords.lat,
+                        lng: coords.lng,
+                        type: 'incident',
+                        title: 'Selected Accident Site',
+                      },
+                    ]}
+                    onLocationSelect={(lat, lng) => {
+                      setCoords({ lat, lng });
+                      setLocationName(`Manual Map Pin: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
+                    }}
+                    className="h-full w-full"
+                  />
+                </div>
+              )}
             </div>
 
             {/* Category Select */}
@@ -229,53 +298,6 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                   </button>
                 </div>
               </div>
-            </div>
-
-            {/* Geolocation & Map Location */}
-            <div>
-              <div className="flex items-center justify-between mb-1">
-                <label className="text-xs font-bold text-slate-700 flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-brand-600" /> Incident Location
-                </label>
-                <button
-                  type="button"
-                  onClick={() => setShowMapPicker(!showMapPicker)}
-                  className="text-[11px] font-semibold text-brand-600 hover:text-brand-800 underline"
-                >
-                  {showMapPicker ? 'Hide Map Picker' : 'Adjust on Map'}
-                </button>
-              </div>
-
-              <input
-                type="text"
-                value={locationName}
-                onChange={(e) => setLocationName(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800 bg-slate-50"
-                placeholder="Landmark or street address"
-              />
-
-              {showMapPicker && (
-                <div className="mt-2 h-44 rounded-xl overflow-hidden border border-slate-300">
-                  <LeafletMap
-                    center={[coords.lat, coords.lng]}
-                    zoom={14}
-                    markers={[
-                      {
-                        id: 'picker',
-                        lat: coords.lat,
-                        lng: coords.lng,
-                        type: 'incident',
-                        title: 'Selected Accident Site',
-                      },
-                    ]}
-                    onLocationSelect={(lat, lng) => {
-                      setCoords({ lat, lng });
-                      setLocationName(`Coordinates: ${lat.toFixed(4)}, ${lng.toFixed(4)}`);
-                    }}
-                    className="h-full w-full"
-                  />
-                </div>
-              )}
             </div>
 
             {/* Contact Phone & Name */}

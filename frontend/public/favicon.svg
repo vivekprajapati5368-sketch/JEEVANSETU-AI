@@ -1,5 +1,16 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
-  <rect width="64" height="64" rx="16" fill="#0A2540"/>
-  <path d="M32 14v36M14 32h36" stroke="#0284C7" stroke-width="8" stroke-linecap="round"/>
-  <circle cx="32" cy="32" r="6" fill="#DC2626"/>
+<svg width="64" height="64" viewBox="0 0 100 100" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <linearGradient id="favShield" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#0A2540" />
+      <stop offset="100%" stopColor="#034B75" />
+    </linearGradient>
+    <linearGradient id="favCross" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stopColor="#EF4444" />
+      <stop offset="100%" stopColor="#DC2626" />
+    </linearGradient>
+  </defs>
+  <path d="M50 4L88 18V48C88 72 71 91 50 96C29 91 12 72 12 48V18L50 4Z" fill="url(#favShield)" stroke="#0284C7" stroke-width="3"/>
+  <path d="M42 24H58V40H74V56H58V72H42V56H26V40H42V24Z" fill="url(#favCross)" stroke="#FFFFFF" stroke-width="2"/>
+  <path d="M22 48H36L40 40L46 58L52 38L56 52L60 48H78" stroke="#FFFFFF" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+  <circle cx="50" cy="48" r="4" fill="#38BDF8"/>
 </svg>

@@ -3,6 +3,7 @@ import { useNavigate, Link } from 'react-router-dom';
 import { LogIn, ShieldAlert, Key, UserCheck, AlertCircle } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { UserRole } from '../types';
+import { Logo } from '../components/Logo';
 
 export const LoginPage: React.FC = () => {
   const { login, quickDemoLogin } = useAuth();
@@ -43,10 +44,8 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-4 py-12">
       <div className="max-w-md w-full space-y-6">
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-brand-700 text-white flex items-center justify-center font-mono font-black text-xl mx-auto shadow-card">
-            JS
-          </div>
+        <div className="flex flex-col items-center text-center space-y-3">
+          <Logo size="xl" showText={false} />
           <h2 className="text-2xl font-black text-slate-900 tracking-tight">
             Sign In to JEEVANSETU AI
           </h2>

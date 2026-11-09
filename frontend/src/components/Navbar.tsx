@@ -6,6 +6,8 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../contexts/AuthContext';
 import { wsClient } from '../services/websocket';
+import { Logo } from './Logo';
+import { LiveLocationBar } from './LiveLocationBar';
 
 interface NavbarProps {
   onOpenSOSModal: () => void;
@@ -54,7 +56,7 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSOSModal, onOpenVoiceModal
         <div className="flex items-center gap-3">
           <span className="flex items-center gap-1.5 font-bold tracking-wider text-brand-200">
             <span className={`w-2 h-2 rounded-full ${isWsConnected ? 'bg-vital-500 animate-pulse' : 'bg-rose-500'}`} />
-            {isWsConnected ? 'LIVE EMERGENCY GATEWAY ONLINE' : 'CONNECTING...'}
+            {isWsConnected ? 'EMERGENCY GATEWAY ONLINE' : 'CONNECTING...'}
           </span>
           <span className="hidden md:inline text-slate-300">|</span>
           <span className="hidden md:inline text-slate-200">
@@ -81,21 +83,15 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSOSModal, onOpenVoiceModal
       {/* Main navigation */}
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between h-16">
-          {/* Brand Logo */}
-          <Link to="/" className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-brand-700 flex items-center justify-center text-white shadow-card font-black text-lg">
-              <span className="text-white font-mono font-black">JS</span>
-            </div>
-            <div>
-              <div className="flex items-center gap-1.5">
-                <span className="font-extrabold text-lg text-slate-900 tracking-tight">JEEVANSETU</span>
-                <span className="text-xs font-black px-1.5 py-0.5 rounded bg-brand-100 text-brand-800">AI</span>
-              </div>
-              <p className="text-[10px] text-slate-500 font-semibold tracking-wide uppercase leading-none">
-                Emergency Healthcare Network
-              </p>
-            </div>
+          {/* Medical Brand Logo */}
+          <Link to="/" className="flex items-center gap-2">
+            <Logo size="md" />
           </Link>
+
+          {/* User's Live Location Area Indicator */}
+          <div className="hidden md:flex items-center">
+            <LiveLocationBar compact={true} />
+          </div>
 
           {/* Desktop Nav Links */}
           <nav className="hidden lg:flex items-center gap-1">
@@ -253,7 +249,11 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSOSModal, onOpenVoiceModal
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-6 space-y-2">
+        <div className="lg:hidden border-t border-slate-200 bg-white px-4 pt-2 pb-6 space-y-3">
+          <div className="py-2 border-b border-slate-100">
+            <LiveLocationBar compact={false} />
+          </div>
+
           {navLinks.map((l) => (
             <Link
               key={l.path}

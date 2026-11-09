@@ -3,10 +3,12 @@ import { Link } from 'react-router-dom';
 import {
   ShieldAlert, Navigation, HeartPulse, Activity, Droplet, UserCheck,
   Clock, ArrowRight, PhoneCall, Volume2, Sparkles, CheckCircle2,
-  AlertTriangle, Radio, Hospital as HospitalIcon, ChevronRight
+  AlertTriangle, Radio, Hospital as HospitalIcon, ChevronRight, MapPin
 } from 'lucide-react';
 import { api } from '../services/api';
 import { LeafletMap } from '../components/LeafletMap';
+import { useUserLocation } from '../contexts/LocationContext';
+import { LiveLocationBar } from '../components/LiveLocationBar';
 
 interface HomePageProps {
   onOpenSOSModal: () => void;
@@ -14,6 +16,7 @@ interface HomePageProps {
 }
 
 export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceModal }) => {
+  const { location } = useUserLocation();
   const [stats, setStats] = useState({
     activeAmbulances: 7,
     availableBeds: 18,
@@ -29,7 +32,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
     async function loadData() {
       try {
         const [hList, aList, bSum, fSum] = await Promise.all([
-          api.getHospitals(),
+          api.getHospitals({ lat: location.lat, lng: location.lng }),
           api.getAmbulances(),
           api.getBloodSummary(),
           api.getFleetSummary(),
@@ -49,9 +52,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
       }
     }
     loadData();
-  }, []);
+  }, [location.lat, location.lng]);
 
   const mapMarkers = [
+    // User's Live Location Pin
+    {
+      id: 'user-live-location',
+      lat: location.lat,
+      lng: location.lng,
+      type: 'user' as const,
+      title: 'Your Live Location',
+      subtitle: location.address,
+      badge: location.isLive ? 'LIVE GPS' : 'SELECTED AREA',
+    },
     ...hospitals.map((h) => ({
       id: `h-${h.id}`,
       lat: h.latitude,
@@ -76,8 +89,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
   return (
     <div className="space-y-16 pb-20">
       {/* HERO SECTION */}
-      <section className="relative overflow-hidden bg-gradient-to-b from-brand-50/70 via-white to-slate-50 pt-12 pb-16 border-b border-slate-200/60">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10">
+      <section className="relative overflow-hidden bg-gradient-to-b from-brand-50/70 via-white to-slate-50 pt-10 pb-16 border-b border-slate-200/60">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
+          
+          {/* USER'S LIVE DETECTED AREA BANNER */}
+          <div className="max-w-3xl mx-auto">
+            <LiveLocationBar compact={false} />
+          </div>
+
           <div className="text-center max-w-3xl mx-auto space-y-6">
             <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-100/80 border border-brand-200 text-brand-900 text-xs font-bold shadow-subtle">
               <Sparkles className="w-4 h-4 text-brand-600" />
@@ -135,7 +154,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
           </div>
 
           {/* TELEMETRY METRICS BANNER */}
-          <div className="mt-14 grid grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="medical-card p-5">
               <div className="flex items-center justify-between text-slate-500 mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider">Available Ambulances</span>
@@ -147,7 +166,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
                   <span className="w-2 h-2 rounded-full bg-vital-500 animate-ping-slow"></span> Ready
                 </span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Across 7 strategic Delhi clusters</p>
+              <p className="text-[11px] text-slate-500 mt-1">Staged near {location.city || 'your area'}</p>
             </div>
 
             <div className="medical-card p-5">
@@ -195,13 +214,19 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
           <div>
             <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-brand-600 mb-1">
               <Radio className="w-4 h-4 animate-pulse text-emergency-600" />
-              Live Fleet Telemetry & Hospital Grid
+              Live Fleet Telemetry & Area Coverage
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
-              Real-Time Emergency Response Map
+              Response Grid Around Your Location
             </h2>
+            <p className="text-xs text-slate-500 mt-1">
+              Currently centering around: <strong>{location.address}</strong>
+            </p>
           </div>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-700 bg-blue-50 px-2 py-1 rounded border border-blue-200">
+              <span className="w-3 h-3 rounded-full bg-blue-500 animate-ping-slow"></span> You Are Here
+            </span>
             <span className="inline-flex items-center gap-1.5 text-xs font-bold text-slate-600">
               <span className="w-3 h-3 rounded-full bg-vital-500"></span> Ambulance
             </span>
@@ -216,8 +241,8 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
 
         <div className="h-[460px] rounded-2xl overflow-hidden border border-slate-200 shadow-elevated">
           <LeafletMap
-            center={[28.5800, 77.2100]}
-            zoom={12}
+            center={[location.lat, location.lng]}
+            zoom={13}
             markers={mapMarkers}
             className="h-full w-full"
           />
@@ -243,7 +268,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
             </div>
             <h3 className="font-bold text-slate-900 text-base mb-1">Incident Report / Voice SOS</h3>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Witness or victim triggers one-tap SOS or speaks in Hindi/Bengali/English. GPS location is captured instantly.
+              Witness or victim triggers one-tap SOS or speaks in Hindi/Bengali/English. Live GPS location is captured instantly.
             </p>
           </div>
 

@@ -1,13 +1,12 @@
 import React from 'react';
 import { ShieldCheck, HeartPulse, Sparkles, Navigation, Award, Users, CheckCircle } from 'lucide-react';
+import { Logo } from '../components/Logo';
 
 export const AboutPage: React.FC = () => {
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12 space-y-12">
-      <div className="text-center space-y-4">
-        <div className="w-16 h-16 rounded-2xl bg-brand-700 text-white flex items-center justify-center font-mono font-black text-2xl mx-auto shadow-card">
-          JS
-        </div>
+      <div className="flex flex-col items-center text-center space-y-4">
+        <Logo size="xl" showText={false} />
         <h1 className="text-4xl font-black text-slate-900 tracking-tight">
           About JEEVANSETU AI
         </h1>

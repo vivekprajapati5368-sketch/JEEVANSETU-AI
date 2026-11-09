@@ -1,36 +1,30 @@
 import React, { useState, useEffect } from 'react';
 import {
-  HeartPulse, Search, MapPin, PhoneCall, ShieldCheck, Activity,
-  Filter, Award, Droplet, Clock, ArrowRight, Hospital as HospitalIcon
+  HeartPulse, Search, MapPin, PhoneCall, Activity,
+  Award, Droplet, Clock, Navigation, RefreshCw
 } from 'lucide-react';
 import { api } from '../services/api';
 import { Hospital } from '../types';
 import { LeafletMap } from '../components/LeafletMap';
+import { useUserLocation } from '../contexts/LocationContext';
+import { LiveLocationBar } from '../components/LiveLocationBar';
 
 export const NearbyHospitalsPage: React.FC = () => {
+  const { location, detectLiveLocation } = useUserLocation();
+
   const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
   const [traumaOnly, setTraumaOnly] = useState(false);
   const [icuOnly, setIcuOnly] = useState(false);
   const [selectedHospital, setSelectedHospital] = useState<Hospital | null>(null);
-  const [userCoords, setUserCoords] = useState<{ lat: number; lng: number }>({ lat: 28.5700, lng: 77.2080 });
-
-  useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setUserCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => console.log('Default coords applied')
-      );
-    }
-  }, []);
 
   async function fetchHospitals() {
     setLoading(true);
     try {
       const data = await api.getHospitals({
-        lat: userCoords.lat,
-        lng: userCoords.lng,
+        lat: location.lat,
+        lng: location.lng,
         trauma_only: traumaOnly,
         has_icu: icuOnly,
         search: search || undefined,
@@ -48,27 +42,38 @@ export const NearbyHospitalsPage: React.FC = () => {
 
   useEffect(() => {
     fetchHospitals();
-  }, [userCoords, traumaOnly, icuOnly]);
+  }, [location.lat, location.lng, traumaOnly, icuOnly]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
     fetchHospitals();
   };
 
-  const markers = hospitals.map((h) => ({
-    id: `h-${h.id}`,
-    lat: h.latitude,
-    lng: h.longitude,
-    type: 'hospital' as const,
-    title: h.name,
-    subtitle: `${h.hospital_type} • ${h.phone}`,
-    badge: h.is_trauma_center ? 'Level-1 Trauma' : 'Hospital',
-    onClick: () => setSelectedHospital(h),
-  }));
+  const markers = [
+    {
+      id: 'user-live-pin',
+      lat: location.lat,
+      lng: location.lng,
+      type: 'user' as const,
+      title: 'Your Current Area',
+      subtitle: location.address,
+      badge: location.isLive ? 'LIVE GPS' : 'SELECTED AREA',
+    },
+    ...hospitals.map((h) => ({
+      id: `h-${h.id}`,
+      lat: h.latitude,
+      lng: h.longitude,
+      type: 'hospital' as const,
+      title: h.name,
+      subtitle: `${h.hospital_type} • ${h.phone}`,
+      badge: h.is_trauma_center ? 'Level-1 Trauma' : 'Hospital',
+      onClick: () => setSelectedHospital(h),
+    })),
+  ];
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Page Header */}
+      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-brand-600 mb-1">
@@ -79,7 +84,7 @@ export const NearbyHospitalsPage: React.FC = () => {
             Nearby Hospital & Trauma Center Finder
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Real-time emergency bed capacity, trauma certification, and direct hotline contact
+            Real-time emergency bed capacity, trauma certification, and distance calculated from your live area
           </p>
         </div>
 
@@ -108,6 +113,9 @@ export const NearbyHospitalsPage: React.FC = () => {
         </div>
       </div>
 
+      {/* LIVE LOCATION AREA BAR */}
+      <LiveLocationBar compact={false} />
+
       {/* Search Bar */}
       <form onSubmit={handleSearch} className="flex gap-2 max-w-xl">
         <div className="relative flex-1">
@@ -133,11 +141,11 @@ export const NearbyHospitalsPage: React.FC = () => {
         {/* List of Hospitals */}
         <div className="lg:col-span-7 space-y-4">
           <div className="text-xs font-bold uppercase tracking-wider text-slate-400 mb-2">
-            Showing {hospitals.length} verified hospitals sorted by nearest distance
+            Showing {hospitals.length} verified hospitals sorted by nearest distance to your location
           </div>
 
           {loading ? (
-            <div className="text-center py-12 text-slate-400 text-xs">Loading hospitals...</div>
+            <div className="text-center py-12 text-slate-400 text-xs">Loading hospitals near your area...</div>
           ) : hospitals.length === 0 ? (
             <div className="medical-card p-8 text-center text-slate-500 text-xs">
               No hospitals matching the search criteria were found in this area.
@@ -214,7 +222,7 @@ export const NearbyHospitalsPage: React.FC = () => {
         <div className="lg:col-span-5 space-y-4">
           <div className="h-[380px] rounded-2xl overflow-hidden border border-slate-200 shadow-elevated sticky top-24">
             <LeafletMap
-              center={selectedHospital ? [selectedHospital.latitude, selectedHospital.longitude] : [userCoords.lat, userCoords.lng]}
+              center={selectedHospital ? [selectedHospital.latitude, selectedHospital.longitude] : [location.lat, location.lng]}
               zoom={13}
               markers={markers}
               className="h-full w-full"
