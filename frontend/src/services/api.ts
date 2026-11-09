@@ -4,8 +4,11 @@ const getApiBaseUrl = () => {
   if (import.meta.env.VITE_API_URL) {
     return import.meta.env.VITE_API_URL;
   }
-  const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-  const protocol = typeof window !== 'undefined' ? window.location.protocol : 'http:';
+  if (typeof window === 'undefined') {
+    return '/api';
+  }
+  const hostname = window.location.hostname;
+  const protocol = window.location.protocol;
   if (hostname === 'localhost' || hostname === '127.0.0.1') {
     return 'http://localhost:8000/api';
   }
@@ -13,8 +16,8 @@ const getApiBaseUrl = () => {
   if (hostname.startsWith('192.168.') || hostname.startsWith('10.') || hostname.startsWith('172.')) {
     return `${protocol}//${hostname}:8000/api`;
   }
-  // Remote domain
-  return `${protocol}//${hostname}:8000/api`;
+  // Remote production domain (e.g. Vercel deployment) -> relative /api endpoint
+  return '/api';
 };
 
 const API_BASE_URL = getApiBaseUrl();

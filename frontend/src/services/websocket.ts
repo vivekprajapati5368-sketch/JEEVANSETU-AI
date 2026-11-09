@@ -14,11 +14,20 @@ class WebSocketClient {
     } else {
       const wsProto = typeof window !== 'undefined' && window.location.protocol === 'https:' ? 'wss:' : 'ws:';
       const hostname = typeof window !== 'undefined' ? window.location.hostname : 'localhost';
-      this.url = `${wsProto}//${hostname}:8000/ws`;
+      if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.') || hostname.startsWith('172.')) {
+        this.url = `${wsProto}//${hostname}:8000/ws`;
+      } else {
+        // In serverless cloud deployment without dedicated WS URL, disable port 8000 fallback
+        this.url = '';
+      }
     }
   }
 
   public connect() {
+    if (!this.url) {
+      // Vercel serverless environment: WebSockets not enabled without external broker
+      return;
+    }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
       return;
     }

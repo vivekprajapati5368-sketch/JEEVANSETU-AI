@@ -17,20 +17,27 @@ from backend.app.routers import (
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
+def init_app_state():
+    """Initializes tables and seeds initial master demo data (essential for cold-start serverless environments)"""
+    try:
+        logger.info("Verifying database schema...")
+        Base.metadata.create_all(bind=engine)
+        db = SessionLocal()
+        try:
+            seed_database(db)
+        finally:
+            db.close()
+        logger.info("Database schema and seed data verified.")
+    except Exception as e:
+        logger.warning(f"Database auto-init notice: {e}")
+
+# Pre-warm database on import
+init_app_state()
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 1. Ensure all database tables exist
-    logger.info("Initializing database schema...")
-    Base.metadata.create_all(bind=engine)
-
-    # 2. Seed initial master demo data if empty
-    db = SessionLocal()
-    try:
-        seed_database(db)
-    finally:
-        db.close()
-    
-    logger.info(f"{settings.PROJECT_NAME} Backend successfully initialized.")
+    init_app_state()
+    logger.info(f"{settings.PROJECT_NAME} Backend successfully running.")
     yield
     logger.info(f"{settings.PROJECT_NAME} Backend shutting down...")
 
@@ -50,7 +57,7 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Mount all routers
+# Primary Mount with /api prefix
 app.include_router(auth.router, prefix=settings.API_V1_STR)
 app.include_router(emergency.router, prefix=settings.API_V1_STR)
 app.include_router(hospitals.router, prefix=settings.API_V1_STR)
@@ -63,7 +70,21 @@ app.include_router(ai_assistant.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(patient_records.router, prefix=settings.API_V1_STR)
 
+# Auxiliary Mount without /api prefix for Vercel/proxy rewrites compatibility
+app.include_router(auth.router, prefix="", include_in_schema=False)
+app.include_router(emergency.router, prefix="", include_in_schema=False)
+app.include_router(hospitals.router, prefix="", include_in_schema=False)
+app.include_router(ambulances.router, prefix="", include_in_schema=False)
+app.include_router(beds.router, prefix="", include_in_schema=False)
+app.include_router(blood.router, prefix="", include_in_schema=False)
+app.include_router(doctors.router, prefix="", include_in_schema=False)
+app.include_router(traffic.router, prefix="", include_in_schema=False)
+app.include_router(ai_assistant.router, prefix="", include_in_schema=False)
+app.include_router(analytics.router, prefix="", include_in_schema=False)
+app.include_router(patient_records.router, prefix="", include_in_schema=False)
+
 @app.get("/")
+@app.get("/api")
 def root():
     return {
         "project": settings.PROJECT_NAME,
@@ -74,8 +95,9 @@ def root():
     }
 
 @app.get("/health")
+@app.get("/api/health")
 def health_check():
-    return {"status": "healthy", "service": "jeevansetu-api"}
+    return {"status": "healthy", "service": "jeevansetu-api", "environment": "cloud-serverless" if settings.DATABASE_URL.startswith("sqlite:////tmp") else "standard"}
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, client_id: str = "web-client"):
@@ -83,7 +105,6 @@ async def websocket_endpoint(websocket: WebSocket, client_id: str = "web-client"
     try:
         while True:
             data = await websocket.receive_text()
-            # Respond to ping or room subscription commands
             if data == "ping":
                 await websocket.send_text('{"event":"pong"}')
             elif data.startswith("subscribe:"):
