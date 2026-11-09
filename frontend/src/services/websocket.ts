@@ -1,0 +1,110 @@
+type MessageHandler = (data: any) => void;
+
+class WebSocketClient {
+  private url: string;
+  private ws: WebSocket | null = null;
+  private listeners: Map<string, Set<MessageHandler>> = new Map();
+  private reconnectTimeout: any = null;
+  private isExplicitlyClosed: boolean = false;
+  private pingInterval: any = null;
+
+  constructor() {
+    const wsProto = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = import.meta.env.VITE_WS_URL || `${wsProto}//${window.location.hostname}:8000`;
+    this.url = `${host}/ws`;
+  }
+
+  public connect() {
+    if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
+      return;
+    }
+
+    this.isExplicitlyClosed = false;
+    try {
+      this.ws = new WebSocket(this.url);
+
+      this.ws.onopen = () => {
+        console.log('[JEEVANSETU-WS] Connected to Emergency Gateway');
+        this.startHeartbeat();
+        this.emit('connection_change', { status: 'CONNECTED' });
+      };
+
+      this.ws.onmessage = (event) => {
+        try {
+          const payload = JSON.parse(event.data);
+          if (payload.event) {
+            this.emit(payload.event, payload.data);
+          }
+        } catch (_) {
+          // non-json or ping/pong
+        }
+      };
+
+      this.ws.onclose = () => {
+        this.stopHeartbeat();
+        this.emit('connection_change', { status: 'DISCONNECTED' });
+        if (!this.isExplicitlyClosed) {
+          this.reconnectTimeout = setTimeout(() => this.connect(), 3000);
+        }
+      };
+
+      this.ws.onerror = (err) => {
+        console.warn('[JEEVANSETU-WS] WebSocket encountered error:', err);
+        this.ws?.close();
+      };
+    } catch (e) {
+      console.warn('[JEEVANSETU-WS] Error initiating connection:', e);
+      this.reconnectTimeout = setTimeout(() => this.connect(), 4000);
+    }
+  }
+
+  private startHeartbeat() {
+    this.stopHeartbeat();
+    this.pingInterval = setInterval(() => {
+      if (this.ws && this.ws.readyState === WebSocket.OPEN) {
+        this.ws.send('ping');
+      }
+    }, 25000);
+  }
+
+  private stopHeartbeat() {
+    if (this.pingInterval) clearInterval(this.pingInterval);
+  }
+
+  public on(event: string, handler: MessageHandler) {
+    if (!this.listeners.has(event)) {
+      this.listeners.set(event, new Set());
+    }
+    this.listeners.get(event)!.add(handler);
+    return () => this.off(event, handler);
+  }
+
+  public off(event: string, handler: MessageHandler) {
+    const handlers = this.listeners.get(event);
+    if (handlers) {
+      handlers.delete(handler);
+    }
+  }
+
+  public emit(event: string, data: any) {
+    const handlers = this.listeners.get(event);
+    if (handlers) {
+      handlers.forEach((h) => {
+        try {
+          h(data);
+        } catch (err) {
+          console.error(`Error in WebSocket listener for ${event}:`, err);
+        }
+      });
+    }
+  }
+
+  public disconnect() {
+    this.isExplicitlyClosed = true;
+    this.stopHeartbeat();
+    if (this.reconnectTimeout) clearTimeout(this.reconnectTimeout);
+    if (this.ws) this.ws.close();
+  }
+}
+
+export const wsClient = new WebSocketClient();
