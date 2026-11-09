@@ -1,64 +1,91 @@
-# How to Access JEEVANSETU AI on Different Phones, Computers & Vercel
+# JEEVANSETU AI – Unified Vercel Full-Stack Deployment Guide
+
+This guide details how **JEEVANSETU AI (जीवनसेतु AI)** is architected to run both the **React Frontend** and the **FastAPI Python Backend** together on Vercel as a single unified deployment.
 
 ---
 
-## 📱 Option 1: Access Instantly from Any Mobile Phone or Laptop on Your Wi-Fi
+## 1. Architecture Overview
 
-You don't even need to wait for cloud deployment to test on your phone right now! Both the frontend and backend servers are already configured and running on `0.0.0.0`.
-
-1. Make sure your phone/laptop is connected to the same Wi-Fi network as this computer.
-2. Open your phone's browser (Chrome / Safari) and go to:
-   ```
-   http://192.168.1.14:5173
-   ```
-3. When prompted, tap **"Allow"** for Location Access.
-   - Your phone will automatically detect your live mobile GPS position!
-   - You can test One-Tap SOS, Live Ambulance Tracking, Hospital Finder, and Voice SOS in Hindi, English, and Bengali directly on your phone!
-
----
-
-## 🚀 Option 2: 1-Click Claim to Your Personal Vercel Account
-
-A temporary deployment has already been generated via the Vercel CLI.
-
-👉 **[Click Here to Claim Deployment to Your Vercel Account](https://vercel.com/claim-deployment?code=370d4794-db39-48e8-be16-7ced333e7520)**
-
-When you open this link while logged into [vercel.com](https://vercel.com):
-1. Vercel will ask you to confirm adding this deployment to your personal or team account.
-2. Vercel will assign you a permanent public domain (e.g., `https://jeevansetu-ai.vercel.app`).
-3. You can share that URL with anyone across the world on any device.
-
----
-
-## 🌐 Option 3: Deploy via GitHub + Vercel Dashboard (Standard Production Path)
-
-1. Create a new repository on your GitHub account (e.g. `jeevansetu-ai`).
-2. In your terminal, link your repository and push the code:
-   ```bash
-   git remote add origin https://github.com/<YOUR_GITHUB_USERNAME>/jeevansetu-ai.git
-   git branch -M main
-   git push -u origin main
-   ```
-3. Go to [vercel.com/new](https://vercel.com/new).
-4. Click **Import** next to your `jeevansetu-ai` repository.
-5. In the configuration settings:
-   - **Framework Preset**: `Vite`
-   - **Root Directory**: Select `frontend` (or leave default root as `vercel.json` is configured)
-   - **Build Command**: `npm run build`
-   - **Output Directory**: `dist`
-6. Click **Deploy**.
-
----
-
-## 💻 Option 4: Direct Deployment via Vercel CLI
-
-In your terminal, log in to your Vercel account:
-```powershell
-cd "c:\Users\Vivek\Desktop\JEEVANSETU AI\frontend"
-npx vercel login
 ```
-After confirming the authentication email from Vercel in your browser, deploy directly to production:
-```powershell
-npx vercel --prod
+JEEVANSETU AI/
+├── api/
+│   └── index.py             # Serverless ASGI entrypoint for Python FastAPI
+├── backend/
+│   ├── app/                 # FastAPI application, routers, models, schemas, ML services
+│   └── ...
+├── frontend/
+│   ├── src/                 # React 18 + Vite + TypeScript + Tailwind CSS UI
+│   ├── dist/                # Production optimized static web bundle
+│   └── ...
+├── requirements.txt         # Serverless Python dependencies for Vercel
+├── vercel.json              # Unified routing and rewrites specification
+└── jeevansetu.db            # Seeded SQLite database (replicated to /tmp in cloud)
 ```
-Vercel CLI will immediately print your live permanent URL!
+
+### Route Mappings in `vercel.json`
+- **`/api/:path*`** $\rightarrow$ Handled by the FastAPI Serverless Function in `api/index.py`
+- **`/docs` & `/openapi.json`** $\rightarrow$ Interactive OpenAPI Swagger documentation
+- **`/health`** $\rightarrow$ Health check endpoint
+- **`/(.*)`** $\rightarrow$ SPA frontend routed to `/index.html`
+
+---
+
+## 2. Immediate Claim Link (Active Now)
+
+You can claim this newly generated full-stack deployment directly into your Vercel account:
+
+👉 **[Claim Your Deployment on Vercel](https://vercel.com/claim-deployment?code=18e10eb1-f677-4c62-b25b-37f141819d21)**
+
+Once claimed:
+1. It is permanently saved under your personal or organization Vercel dashboard.
+2. Vercel automatically assigns a clean public domain: `https://<your-project-name>.vercel.app`.
+3. You can set a custom domain under **Project Settings > Domains**.
+
+---
+
+## 3. Connecting to GitHub for Automated Full-Stack Builds
+
+Connecting the repository to GitHub allows Vercel's cloud build servers (Linux) to automatically package both the frontend and the Python serverless function on every git push:
+
+### Step 1: Push Local Code to GitHub
+Run the following in PowerShell/terminal:
+```bash
+git remote add origin https://github.com/<your-username>/jeevansetu-ai.git
+git branch -M master
+git push -u origin master
+```
+
+### Step 2: Import into Vercel
+1. Go to [vercel.com/new](https://vercel.com/new).
+2. Select your `jeevansetu-ai` repository.
+3. Leave the default settings (Vercel automatically detects `vercel.json` and `requirements.txt`).
+4. Click **Deploy**.
+
+Within 60 seconds, your site will be live with:
+- Frontend: `https://<your-project>.vercel.app`
+- Backend API: `https://<your-project>.vercel.app/api`
+- Interactive Swagger Docs: `https://<your-project>.vercel.app/docs`
+
+---
+
+## 4. Database Storage Options
+
+1. **Default (Zero-Config Serverless SQLite)**:
+   - On cold start, `api/index.py` copies the pre-seeded `jeevansetu.db` to `/tmp/jeevansetu.db` (writable directory in serverless runtime).
+   - All 6 Delhi hospitals, ambulances, doctors, beds, and demo accounts are pre-loaded and ready.
+2. **Persistent Cloud PostgreSQL (Optional)**:
+   - If you want persistent state shared across multiple devices, create a free database on [Neon.tech](https://neon.tech) or [Supabase](https://supabase.com).
+   - In Vercel Project Settings > **Environment Variables**, add:
+     - `DATABASE_URL` = `postgresql://user:password@ep-host.region.neon.tech/neondb?sslmode=require`
+
+---
+
+## 5. Universal Demo Credentials
+All pre-seeded accounts use the password: **`Password@123`**
+
+- **Hospital Admin**: `admin.aiims@jeevansetu.gov.in`
+- **Doctor**: `dr.rajiv@aiims.gov.in`
+- **Ambulance Driver**: `driver.als1@jeevansetu.gov.in`
+- **Traffic Police**: `traffic.south@delhipolice.gov.in`
+- **Super Administrator**: `superadmin@jeevansetu.gov.in`
+- **Citizen / Patient**: `citizen.vikram@gmail.com`
