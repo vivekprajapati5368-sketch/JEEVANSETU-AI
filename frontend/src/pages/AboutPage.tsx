@@ -1,5 +1,5 @@
 import React from 'react';
-import { ShieldCheck, HeartPulse, Sparkles, Navigation, Award, Users, CheckCircle } from 'lucide-react';
+import { ShieldCheck, HeartPulse, Sparkles, Navigation } from 'lucide-react';
 import { Logo } from '../components/Logo';
 
 export const AboutPage: React.FC = () => {
@@ -15,7 +15,7 @@ export const AboutPage: React.FC = () => {
         </p>
         <p className="text-sm text-slate-600 max-w-2xl mx-auto leading-relaxed">
           JEEVANSETU AI is a public welfare emergency healthcare response platform engineered to save lives
-          during the critical "Golden Hour" of trauma and acute medical emergencies.
+          during the critical &ldquo;Golden Hour&rdquo; of trauma and acute medical emergencies.
         </p>
       </div>
 
@@ -33,9 +33,9 @@ export const AboutPage: React.FC = () => {
         </h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <ShieldCheck className="w-4 h-4 text-emergency-600" /> One-Tap & Multi-Lingual Voice SOS
-            </h4>
+            <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
+              <ShieldCheck className="w-4 h-4 text-emergency-600" /> One-Tap &amp; Multi-Lingual Voice SOS
+            </h3>
             <p className="text-slate-600">
               Citizens report accidents without registration. Native speech recognition supports Hindi, Bengali,
               and English with automated severity calculation.
@@ -43,18 +43,18 @@ export const AboutPage: React.FC = () => {
           </div>
 
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
-              <Navigation className="w-4 h-4 text-brand-600" /> Real-Time GPS Tracking & Fleet Allocation
-            </h4>
+            <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
+              <Navigation className="w-4 h-4 text-brand-600" /> Real-Time GPS Tracking &amp; Fleet Allocation
+            </h3>
             <p className="text-slate-600">
-              Live OpenStreetMap GIS tracking enables closest ALS/BLS dispatch with dynamic arrival estimation.
+              Live OpenStreetMap GIS tracking enables closest ALS/BLS dispatch matched directly to your active area.
             </p>
           </div>
 
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
+            <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
               <HeartPulse className="w-4 h-4 text-vital-600" /> Hospital Staff Pre-Alert Terminal
-            </h4>
+            </h3>
             <p className="text-slate-600">
               Emergency doctors receive in-transit patient vitals, preparing trauma resuscitation bays and blood units
               before the ambulance arrives.
@@ -62,9 +62,9 @@ export const AboutPage: React.FC = () => {
           </div>
 
           <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 space-y-2">
-            <h4 className="font-bold text-slate-900 flex items-center gap-1.5">
+            <h3 className="font-bold text-slate-900 flex items-center gap-1.5">
               <Sparkles className="w-4 h-4 text-amber-500" /> Green Corridor Coordination
-            </h4>
+            </h3>
             <p className="text-slate-600">
               Automated traffic police notification enables simulated and real priority signal clearance.
             </p>

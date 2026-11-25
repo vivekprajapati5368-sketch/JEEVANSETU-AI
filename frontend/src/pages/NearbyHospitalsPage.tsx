@@ -21,7 +21,7 @@ export const NearbyHospitalsPage: React.FC = () => {
   const [selectedHospital, setSelectedHospital] = useState<Hospital | null>(null);
   const [isScanningRadar, setIsScanningRadar] = useState(false);
 
-  async function loadHospitals() {
+  const loadHospitals = React.useCallback(async () => {
     setLoading(true);
     try {
       // 1. Fetch base hospitals from backend / seed
@@ -57,11 +57,11 @@ export const NearbyHospitalsPage: React.FC = () => {
       setLoading(false);
       setIsScanningRadar(false);
     }
-  }
+  }, [location.lat, location.lng, location.city, traumaOnly, icuOnly, search]);
 
   useEffect(() => {
-    loadHospitals();
-  }, [location.lat, location.lng, traumaOnly, icuOnly]);
+    void loadHospitals();
+  }, [loadHospitals]);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();

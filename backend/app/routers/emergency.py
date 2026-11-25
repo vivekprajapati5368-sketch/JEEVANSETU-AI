@@ -154,9 +154,8 @@ async def dispatch_ambulance_to_emergency(
     # Update ambulance status
     ambulance.current_status = AmbulanceStatus.ASSIGNED
 
-    # Estimate ETA using ML
-    # Approx distance between ambulance and emergency
-    approx_dist = max(1.5, abs(ambulance.current_lat - emergency.latitude) * 111.0)
+    # Estimate ETA using ML & Haversine distance
+    approx_dist = max(1.0, haversine_km(ambulance.current_lat, ambulance.current_lng, emergency.latitude, emergency.longitude))
     est_eta = int(ml_predictor.predict_eta(approx_dist, emergency.injured_count, emergency.severity))
 
     # 1. Create Hospital Staff Pre-Alert Notification

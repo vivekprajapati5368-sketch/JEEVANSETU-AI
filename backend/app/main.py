@@ -70,19 +70,6 @@ app.include_router(ai_assistant.router, prefix=settings.API_V1_STR)
 app.include_router(analytics.router, prefix=settings.API_V1_STR)
 app.include_router(patient_records.router, prefix=settings.API_V1_STR)
 
-# Auxiliary Mount without /api prefix for Vercel/proxy rewrites compatibility
-app.include_router(auth.router, prefix="", include_in_schema=False)
-app.include_router(emergency.router, prefix="", include_in_schema=False)
-app.include_router(hospitals.router, prefix="", include_in_schema=False)
-app.include_router(ambulances.router, prefix="", include_in_schema=False)
-app.include_router(beds.router, prefix="", include_in_schema=False)
-app.include_router(blood.router, prefix="", include_in_schema=False)
-app.include_router(doctors.router, prefix="", include_in_schema=False)
-app.include_router(traffic.router, prefix="", include_in_schema=False)
-app.include_router(ai_assistant.router, prefix="", include_in_schema=False)
-app.include_router(analytics.router, prefix="", include_in_schema=False)
-app.include_router(patient_records.router, prefix="", include_in_schema=False)
-
 @app.get("/")
 @app.get("/api")
 def root():
@@ -97,7 +84,7 @@ def root():
 @app.get("/health")
 @app.get("/api/health")
 def health_check():
-    return {"status": "healthy", "service": "jeevansetu-api", "environment": "cloud-serverless" if settings.DATABASE_URL.startswith("sqlite:////tmp") else "standard"}
+    return {"status": "healthy", "service": "jeevansetu-api"}
 
 @app.websocket("/ws")
 async def websocket_endpoint(websocket: WebSocket, client_id: str = "web-client"):

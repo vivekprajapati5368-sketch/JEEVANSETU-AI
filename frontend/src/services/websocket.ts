@@ -4,9 +4,9 @@ class WebSocketClient {
   private url: string;
   private ws: WebSocket | null = null;
   private listeners: Map<string, Set<MessageHandler>> = new Map();
-  private reconnectTimeout: any = null;
+  private reconnectTimeout: ReturnType<typeof setTimeout> | null = null;
   private isExplicitlyClosed: boolean = false;
-  private pingInterval: any = null;
+  private pingInterval: ReturnType<typeof setInterval> | null = null;
 
   constructor() {
     if (import.meta.env.VITE_WS_URL) {
@@ -17,7 +17,7 @@ class WebSocketClient {
       if (hostname === 'localhost' || hostname === '127.0.0.1' || hostname.startsWith('192.168.') || hostname.startsWith('10.') || hostname.startsWith('172.')) {
         this.url = `${wsProto}//${hostname}:8000/ws`;
       } else {
-        // In serverless cloud deployment without dedicated WS URL, disable port 8000 fallback
+        // Static hosting mode (e.g. GitHub Pages without dedicated WS backend URL)
         this.url = '';
       }
     }
@@ -25,7 +25,6 @@ class WebSocketClient {
 
   public connect() {
     if (!this.url) {
-      // Vercel serverless environment: WebSockets not enabled without external broker
       return;
     }
     if (this.ws && (this.ws.readyState === WebSocket.OPEN || this.ws.readyState === WebSocket.CONNECTING)) {
@@ -48,8 +47,8 @@ class WebSocketClient {
           if (payload.event) {
             this.emit(payload.event, payload.data);
           }
-        } catch (_) {
-          // non-json or ping/pong
+        } catch {
+          // non-json heartbeat text
         }
       };
 

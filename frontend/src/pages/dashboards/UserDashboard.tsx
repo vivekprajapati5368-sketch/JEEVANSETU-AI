@@ -1,5 +1,4 @@
 import React, { useState, useEffect } from 'react';
-import { User, ShieldCheck, Clock, PhoneCall, AlertCircle, Heart } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import { api } from '../../services/api';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -9,20 +8,23 @@ export const UserDashboard: React.FC = () => {
   const [emergencies, setEmergencies] = useState<any[]>([]);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       try {
         const list = await api.getEmergencies();
-        setEmergencies(list);
+        if (!cancelled) setEmergencies(list);
       } catch (e) {
         console.warn('Error loading user history:', e);
       }
     }
-    loadData();
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div className="flex items-center gap-4">
           <div className="w-14 h-14 rounded-2xl bg-brand-100 border border-brand-200 flex items-center justify-center text-brand-700 font-black text-xl">
@@ -36,26 +38,26 @@ export const UserDashboard: React.FC = () => {
               </span>
             </div>
             <p className="text-xs text-slate-500 mt-0.5">
-              Email: <strong>{user?.email}</strong> • Phone: {user?.phone_number || '+91-9876543210'}
+              Email: <strong>{user?.email || 'Guest Session'}</strong> • Phone: {user?.phone_number || '+91-9876543210'}
             </p>
           </div>
         </div>
       </div>
 
-      {/* Emergency History */}
       <div className="medical-card p-6 space-y-4">
-        <h3 className="text-base font-black text-slate-900">Your Emergency SOS & Incident Reports</h3>
+        <h2 className="text-base font-black text-slate-900">Your Emergency SOS & Incident Reports</h2>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
+            <caption className="sr-only">User emergency SOS history</caption>
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-extrabold text-[11px]">
               <tr>
-                <th className="py-3 px-4">Emergency Code</th>
-                <th className="py-3 px-4">Accident Type</th>
-                <th className="py-3 px-4">Location</th>
-                <th className="py-3 px-4">Severity</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4 text-right">Date</th>
+                <th scope="col" className="py-3 px-4">Emergency Code</th>
+                <th scope="col" className="py-3 px-4">Accident Type</th>
+                <th scope="col" className="py-3 px-4">Location</th>
+                <th scope="col" className="py-3 px-4">Severity</th>
+                <th scope="col" className="py-3 px-4">Status</th>
+                <th scope="col" className="py-3 px-4 text-right">Date</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">

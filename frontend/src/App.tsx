@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider } from './contexts/AuthContext';
 import { LocationProvider } from './contexts/LocationContext';
@@ -32,14 +32,14 @@ export function App() {
   return (
     <AuthProvider>
       <LocationProvider>
-        <Router>
+        <Router basename={import.meta.env.BASE_URL}>
           <div className="flex flex-col min-h-screen bg-slate-50 text-slate-900 font-sans">
             <Navbar
               onOpenSOSModal={() => setSosModalOpen(true)}
               onOpenVoiceModal={() => setVoiceModalOpen(true)}
             />
 
-            <main className="flex-1">
+            <main id="main-content" className="flex-1">
               <Routes>
                 <Route
                   path="/"
@@ -76,14 +76,18 @@ export function App() {
             <Footer />
 
             {/* Global Floating Modals */}
-            <EmergencySOSModal
-              isOpen={sosModalOpen}
-              onClose={() => setSosModalOpen(false)}
-            />
-            <VoiceAssistantModal
-              isOpen={voiceModalOpen}
-              onClose={() => setVoiceModalOpen(false)}
-            />
+            {sosModalOpen && (
+              <EmergencySOSModal
+                isOpen={sosModalOpen}
+                onClose={() => setSosModalOpen(false)}
+              />
+            )}
+            {voiceModalOpen && (
+              <VoiceAssistantModal
+                isOpen={voiceModalOpen}
+                onClose={() => setVoiceModalOpen(false)}
+              />
+            )}
           </div>
         </Router>
       </LocationProvider>

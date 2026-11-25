@@ -1,12 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import {
-  Bell, CheckCircle2, Clock, AlertTriangle, ShieldAlert,
-  Activity, UserPlus, PhoneCall, ArrowRight, UserCheck, Stethoscope
+  Bell, CheckCircle2, AlertTriangle, ShieldAlert, ArrowRight, Building2, RefreshCw
 } from 'lucide-react';
 import { api } from '../../services/api';
 import { wsClient } from '../../services/websocket';
 import { HospitalNotification, HospitalPrepStatus } from '../../types';
-import { StatusBadge } from '../../components/StatusBadge';
+import { useUserLocation } from '../../contexts/LocationContext';
 
 const PREP_STEPS: HospitalPrepStatus[] = [
   'NOTIFICATION_RECEIVED',
@@ -19,17 +18,26 @@ const PREP_STEPS: HospitalPrepStatus[] = [
 ];
 
 export const HospitalDashboard: React.FC = () => {
-  const [hospitalId] = useState(1); // AIIMS New Delhi default
+  const { location } = useUserLocation();
+  const [hospitals, setHospitals] = useState<any[]>([]);
+  const [hospitalId, setHospitalId] = useState<number>(1);
   const [notifications, setNotifications] = useState<HospitalNotification[]>([]);
   const [hospital, setHospital] = useState<any | null>(null);
   const [loading, setLoading] = useState(true);
+  const selectedHospitalIdRef = React.useRef(hospitalId);
 
-  async function loadData() {
+  const loadData = useCallback(async (targetId?: number) => {
+    setLoading(true);
     try {
-      setLoading(true);
+      const hList = await api.getHospitals({ lat: location.lat, lng: location.lng });
+      setHospitals(hList);
+      const chosenId = targetId ?? (hList[0]?.id || selectedHospitalIdRef.current);
+      selectedHospitalIdRef.current = chosenId;
+      setHospitalId(chosenId);
+
       const [hosp, notifs] = await Promise.all([
-        api.getHospital(hospitalId),
-        api.getHospitalNotifications(hospitalId),
+        api.getHospital(chosenId),
+        api.getHospitalNotifications(chosenId),
       ]);
       setHospital(hosp);
       setNotifications(notifs);
@@ -38,12 +46,11 @@ export const HospitalDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }
+  }, [location.lat, location.lng]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
 
-    // Real-time notifications and prep advancements
     const unsubPrep = wsClient.on('HOSPITAL_PREP_UPDATED', (data) => {
       setNotifications((prev) =>
         prev.map((n) =>
@@ -55,14 +62,20 @@ export const HospitalDashboard: React.FC = () => {
     });
 
     const unsubNewReport = wsClient.on('AMBULANCE_DISPATCHED', () => {
-      loadData();
+      void loadData(selectedHospitalIdRef.current);
     });
 
     return () => {
       unsubPrep();
       unsubNewReport();
     };
-  }, [hospitalId]);
+  }, [loadData]);
+
+  const handleSelectHospital = (id: number) => {
+    selectedHospitalIdRef.current = id;
+    setHospitalId(id);
+    void loadData(id);
+  };
 
   const advancePrepStatus = async (notif: HospitalNotification) => {
     const currentIdx = PREP_STEPS.indexOf(notif.preparation_status);
@@ -73,7 +86,7 @@ export const HospitalDashboard: React.FC = () => {
           preparation_status: nextStatus,
           acknowledged_by_doctor: 'Dr. Rajiv Sharma (ER Head)',
         });
-        loadData();
+        void loadData(hospitalId);
       } catch (err: any) {
         alert('Error updating status: ' + err.message);
       }
@@ -90,18 +103,44 @@ export const HospitalDashboard: React.FC = () => {
             Hospital Emergency Terminal • Level-1 Trauma Alert
           </div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">
-            {hospital ? hospital.name : 'AIIMS Apex Emergency Command'}
+            {hospital ? hospital.name : 'Emergency Command Terminal'}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             Inbound ambulance telemetry, pre-arrival patient triage, and ER bay preparation protocol
           </p>
         </div>
 
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
+          {hospitals.length > 0 && (
+            <div className="flex items-center gap-2">
+              <Building2 className="w-4 h-4 text-slate-400" />
+              <label htmlFor="hospital-terminal-select" className="sr-only">Select Hospital Terminal</label>
+              <select
+                id="hospital-terminal-select"
+                value={hospitalId}
+                onChange={(e) => handleSelectHospital(Number(e.target.value))}
+                className="text-xs p-2 rounded-xl border border-slate-300 bg-white font-bold text-slate-800 max-w-xs"
+              >
+                {hospitals.map((h) => (
+                  <option key={h.id} value={h.id}>
+                    {h.name} ({h.city})
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
           <span className="px-3 py-1.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-xs font-bold flex items-center gap-1.5">
             <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping-slow"></span>
-            Trauma Bays Active & Online
+            Trauma Bays Online
           </span>
+          <button
+            type="button"
+            onClick={() => void loadData(hospitalId)}
+            aria-label="Refresh hospital notifications"
+            className="p-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl"
+          >
+            <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
+          </button>
         </div>
       </div>
 
@@ -113,11 +152,15 @@ export const HospitalDashboard: React.FC = () => {
             Incoming Critical Patient Alerts ({notifications.length})
           </h2>
           <span className="text-xs text-slate-500 font-semibold">
-            Auto-synced via Emergency Gateway WebSockets
+            Real-Time ER Gateway Sync
           </span>
         </div>
 
-        {notifications.length === 0 ? (
+        {loading ? (
+          <div className="medical-card p-12 text-center text-slate-400 text-xs">
+            Loading hospital emergency alerts...
+          </div>
+        ) : notifications.length === 0 ? (
           <div className="medical-card p-12 text-center text-slate-500 text-xs">
             No incoming ambulance transports currently en route to this facility.
           </div>
@@ -129,7 +172,6 @@ export const HospitalDashboard: React.FC = () => {
                 key={notif.id}
                 className="medical-card p-6 border-l-4 border-l-emergency-600 space-y-6 shadow-card"
               >
-                {/* Header Info */}
                 <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
                   <div>
                     <div className="flex items-center gap-2">
@@ -144,7 +186,6 @@ export const HospitalDashboard: React.FC = () => {
                     <p className="text-xs text-slate-600 mt-1">{notif.message}</p>
                   </div>
 
-                  {/* ETA Clock */}
                   <div className="bg-brand-50 border border-brand-200 rounded-2xl p-4 text-center shrink-0 min-w-[130px]">
                     <span className="text-[10px] font-black uppercase text-brand-600 block">ESTIMATED ETA</span>
                     <div className="text-3xl font-black text-brand-700 leading-tight">
@@ -154,7 +195,6 @@ export const HospitalDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Patient Clinical Summary */}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs">
                   <div>
                     <span className="font-bold text-slate-700 block mb-1">Reported Patient Condition:</span>
@@ -166,7 +206,6 @@ export const HospitalDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* 7-Step Preparation Stepper */}
                 <div>
                   <div className="flex items-center justify-between mb-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -198,7 +237,6 @@ export const HospitalDashboard: React.FC = () => {
                   </div>
                 </div>
 
-                {/* Bottom Actions */}
                 <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-4 border-t border-slate-100">
                   <div className="text-xs text-slate-500">
                     {notif.acknowledged_by_doctor ? (
@@ -216,6 +254,7 @@ export const HospitalDashboard: React.FC = () => {
                   <div className="flex items-center gap-2 w-full sm:w-auto">
                     {currentStepIdx < PREP_STEPS.length - 1 && (
                       <button
+                        type="button"
                         onClick={() => advancePrepStatus(notif)}
                         className="flex-1 sm:flex-none px-5 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-subtle transition-all"
                       >

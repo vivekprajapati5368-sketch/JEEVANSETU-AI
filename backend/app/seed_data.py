@@ -251,10 +251,12 @@ def seed_database(db: Session):
             hospitals_objs.append(h)
     db.commit()
 
-    if not hospitals_objs and existing_hospitals:
-        return
+    all_hospitals = db.query(Hospital).order_by(Hospital.id).all()
+    hosp_by_city = {}
+    for h in all_hospitals:
+        hosp_by_city.setdefault(h.city, []).append(h)
 
-    # 2. Hospital Beds and Blood Banks
+    # 2. Hospital Beds and Blood Banks (only for newly added hospitals without beds)
     categories = [
         (BedCategory.GENERAL, 50, 40, 4, 6),
         (BedCategory.EMERGENCY, 25, 18, 3, 4),
@@ -286,7 +288,7 @@ def seed_database(db: Session):
             latitude=h.latitude,
             longitude=h.longitude,
             is_active=True,
-            government_license_no=f"DL-BB-2024-{h.id}042"
+            government_license_no=f"IN-BB-2024-{h.id}042"
         )
         db.add(bb)
         db.flush()
@@ -303,20 +305,31 @@ def seed_database(db: Session):
 
     db.commit()
 
-    # 3. Ambulances
+    # 3. Ambulances (pan-India regional coverage: Delhi NCR, Kolkata, Mumbai, Bengaluru)
     ambulances_data = [
-        {"vehicle_number": "DL-01-EA-1001", "type": "Advanced Life Support (ALS)", "driver": "Sunil Kumar", "phone": "+91-9811029384", "lat": 28.6315, "lng": 77.2167, "h_idx": 0, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1002", "type": "Advanced Life Support (ALS)", "driver": "Ramesh Yadav", "phone": "+91-9871145290", "lat": 28.5690, "lng": 77.2090, "h_idx": 0, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1003", "type": "Basic Life Support (BLS)", "driver": "Vikram Negi", "phone": "+91-9910238491", "lat": 28.5720, "lng": 77.2250, "h_idx": 1, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1004", "type": "Neonatal Intensive Care Unit", "driver": "Pawan Sharma", "phone": "+91-9821384729", "lat": 28.5550, "lng": 77.2050, "h_idx": 1, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1005", "type": "Advanced Life Support (ALS)", "driver": "Amit Verma", "phone": "+91-9718294012", "lat": 28.5380, "lng": 77.2750, "h_idx": 4, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1006", "type": "Patient Transport", "driver": "Manish Tiwari", "phone": "+91-9810948271", "lat": 28.5300, "lng": 77.2100, "h_idx": 3, "status": AmbulanceStatus.AVAILABLE},
-        {"vehicle_number": "DL-01-EA-1007", "type": "Advanced Life Support (ALS)", "driver": "Deepak Rawat", "phone": "+91-9899120485", "lat": 28.5950, "lng": 77.1650, "h_idx": 2, "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1001", "type": "Advanced Life Support (ALS)", "driver": "Sunil Kumar", "phone": "+91-9811029384", "lat": 28.6315, "lng": 77.2167, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1002", "type": "Advanced Life Support (ALS)", "driver": "Ramesh Yadav", "phone": "+91-9871145290", "lat": 28.5690, "lng": 77.2090, "city": "New Delhi", "status": AmbulanceStatus.ON_THE_WAY},
+        {"vehicle_number": "DL-01-EA-1003", "type": "Basic Life Support (BLS)", "driver": "Vikram Negi", "phone": "+91-9910238491", "lat": 28.5720, "lng": 77.2250, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1004", "type": "Neonatal Intensive Care Unit", "driver": "Pawan Sharma", "phone": "+91-9821384729", "lat": 28.5550, "lng": 77.2050, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1005", "type": "Advanced Life Support (ALS)", "driver": "Amit Verma", "phone": "+91-9718294012", "lat": 28.5380, "lng": 77.2750, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1006", "type": "Patient Transport", "driver": "Manish Tiwari", "phone": "+91-9810948271", "lat": 28.5300, "lng": 77.2100, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "DL-01-EA-1007", "type": "Advanced Life Support (ALS)", "driver": "Deepak Rawat", "phone": "+91-9899120485", "lat": 28.5950, "lng": 77.1650, "city": "New Delhi", "status": AmbulanceStatus.AVAILABLE},
+        # Kolkata Fleet
+        {"vehicle_number": "WB-02-EA-2001", "type": "Advanced Life Support (ALS)", "driver": "Sourav Chatterjee", "phone": "+91-9830112233", "lat": 22.5675, "lng": 88.3680, "city": "Kolkata", "status": AmbulanceStatus.ON_THE_WAY},
+        {"vehicle_number": "WB-02-EA-2002", "type": "Advanced Life Support (ALS)", "driver": "Subrata Sen", "phone": "+91-9830445566", "lat": 22.5440, "lng": 88.3510, "city": "Kolkata", "status": AmbulanceStatus.AVAILABLE},
+        {"vehicle_number": "WB-02-EA-2003", "type": "Basic Life Support (BLS)", "driver": "Anirban Das", "phone": "+91-9831778899", "lat": 22.5760, "lng": 88.3960, "city": "Kolkata", "status": AmbulanceStatus.AVAILABLE},
+        # Mumbai Fleet
+        {"vehicle_number": "MH-01-EA-3001", "type": "Advanced Life Support (ALS)", "driver": "Ganesh Patil", "phone": "+91-9820112233", "lat": 19.0120, "lng": 72.8480, "city": "Mumbai", "status": AmbulanceStatus.ON_THE_WAY},
+        {"vehicle_number": "MH-01-EA-3002", "type": "Basic Life Support (BLS)", "driver": "Rohan Sawant", "phone": "+91-9820445566", "lat": 19.0480, "lng": 72.8310, "city": "Mumbai", "status": AmbulanceStatus.AVAILABLE},
+        # Bengaluru Fleet
+        {"vehicle_number": "KA-01-EA-4001", "type": "Advanced Life Support (ALS)", "driver": "Manjunath Gowda", "phone": "+91-9845112233", "lat": 12.9680, "lng": 77.5840, "city": "Bengaluru", "status": AmbulanceStatus.ON_THE_WAY},
+        {"vehicle_number": "KA-01-EA-4002", "type": "Basic Life Support (BLS)", "driver": "Prakash Shetty", "phone": "+91-9845445566", "lat": 12.9560, "lng": 77.6420, "city": "Bengaluru", "status": AmbulanceStatus.AVAILABLE},
     ]
 
-    ambulance_objs = []
-    if db.query(Ambulance).count() == 0:
-        for ad in ambulances_data:
+    existing_vehicles = {a.vehicle_number for a in db.query(Ambulance).all()}
+    for ad in ambulances_data:
+        if ad["vehicle_number"] not in existing_vehicles:
+            city_hosps = hosp_by_city.get(ad["city"], all_hospitals)
             amb = Ambulance(
                 vehicle_number=ad["vehicle_number"],
                 ambulance_type=ad["type"],
@@ -324,40 +337,48 @@ def seed_database(db: Session):
                 driver_phone=ad["phone"],
                 current_lat=ad["lat"],
                 current_lng=ad["lng"],
-                hospital_id=hospitals_objs[ad["h_idx"]].id if ad["h_idx"] < len(hospitals_objs) else 1,
+                hospital_id=city_hosps[0].id if city_hosps else 1,
                 current_status=ad["status"],
-                speed_kmh=0.0,
+                speed_kmh=42.0 if ad["status"] == AmbulanceStatus.ON_THE_WAY else 0.0,
                 fuel_level=88
             )
             db.add(amb)
-            ambulance_objs.append(amb)
-        db.commit()
-    else:
-        ambulance_objs = db.query(Ambulance).all()
+    db.commit()
+    ambulance_objs = db.query(Ambulance).order_by(Ambulance.id).all()
 
     # 4. Doctors
     doctors_data = [
-        {"name": "Dr. Rajiv Sharma", "reg": "MCI-48921", "spec": "Emergency Physician", "exp": 12, "phone": "+91-9811200001", "h_idx": 0},
-        {"name": "Dr. Priya Nair", "reg": "MCI-52109", "spec": "Trauma Specialist & Orthopedic Surgeon", "exp": 10, "phone": "+91-9811200002", "h_idx": 0},
-        {"name": "Dr. Vikramaditya Sen", "reg": "MCI-39102", "spec": "Interventional Cardiologist", "exp": 16, "phone": "+91-9811200003", "h_idx": 5},
-        {"name": "Dr. Ananya Mukherjee", "reg": "MCI-61029", "spec": "Neurosurgeon", "exp": 9, "phone": "+91-9811200004", "h_idx": 1},
-        {"name": "Dr. Tariq Mansoor", "reg": "MCI-44182", "spec": "Critical Care Anesthesiologist", "exp": 14, "phone": "+91-9811200005", "h_idx": 1},
-        {"name": "Dr. Sneha Rao", "reg": "MCI-58910", "spec": "Pediatric Emergency Specialist", "exp": 8, "phone": "+91-9811200006", "h_idx": 3},
+        {"name": "Dr. Rajiv Sharma", "reg": "MCI-48921", "spec": "Emergency Physician", "exp": 12, "phone": "+91-9811200001", "city": "New Delhi"},
+        {"name": "Dr. Priya Nair", "reg": "MCI-52109", "spec": "Trauma Specialist & Orthopedic Surgeon", "exp": 10, "phone": "+91-9811200002", "city": "New Delhi"},
+        {"name": "Dr. Vikramaditya Sen", "reg": "MCI-39102", "spec": "Interventional Cardiologist", "exp": 16, "phone": "+91-9811200003", "city": "New Delhi"},
+        {"name": "Dr. Ananya Mukherjee", "reg": "MCI-61029", "spec": "Neurosurgeon", "exp": 9, "phone": "+91-9811200004", "city": "Kolkata"},
+        {"name": "Dr. Subhashis Chatterjee", "reg": "MCI-71001", "spec": "Trauma Specialist & Emergency Chief", "exp": 15, "phone": "+91-9830100001", "city": "Kolkata"},
+        {"name": "Dr. Snehal Deshmukh", "reg": "MCI-72001", "spec": "Emergency Physician", "exp": 11, "phone": "+91-9820100001", "city": "Mumbai"},
+        {"name": "Dr. Karthik Gowda", "reg": "MCI-73001", "spec": "Critical Care Anesthesiologist", "exp": 13, "phone": "+91-9845100001", "city": "Bengaluru"},
     ]
 
+    existing_regs = {d.registration_number for d in db.query(Doctor).all()}
     for dd in doctors_data:
-        doc = Doctor(
-            hospital_id=hospitals_objs[dd["h_idx"]].id,
-            name=dd["name"],
-            registration_number=dd["reg"],
-            specialization=dd["spec"],
-            experience_years=dd["exp"],
-            phone=dd["phone"],
-            is_on_duty=True,
-            current_status="AVAILABLE"
-        )
-        db.add(doc)
+        if dd["reg"] not in existing_regs:
+            city_hosps = hosp_by_city.get(dd["city"], all_hospitals)
+            doc = Doctor(
+                hospital_id=city_hosps[0].id if city_hosps else 1,
+                name=dd["name"],
+                registration_number=dd["reg"],
+                specialization=dd["spec"],
+                experience_years=dd["exp"],
+                phone=dd["phone"],
+                is_on_duty=True,
+                current_status="AVAILABLE"
+            )
+            db.add(doc)
     db.commit()
+
+    # If core demo users/incidents already exist, avoid duplicating demo emergencies/users
+    if db.query(User).first():
+        return
+
+    hospitals_objs = all_hospitals
 
     # 5. Seed Users for All System Roles
     users_data = [

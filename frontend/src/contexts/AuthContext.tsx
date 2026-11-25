@@ -25,7 +25,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         try {
           const me = await api.getMe();
           setUser(me);
-        } catch (err) {
+        } catch {
           console.warn('Session expired or invalid token');
           localStorage.removeItem('jeevansetu_token');
           setToken(null);

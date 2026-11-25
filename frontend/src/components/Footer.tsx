@@ -43,7 +43,7 @@ export const Footer: React.FC = () => {
                 <a href="tel:1033" className="font-bold text-white hover:underline">1033</a>
               </li>
               <li className="flex justify-between items-center py-1">
-                <span className="text-slate-400">Delhi Traffic Police Command</span>
+                <span className="text-slate-400">Traffic Police Helpline</span>
                 <a href="tel:1095" className="font-bold text-white hover:underline">1095</a>
               </li>
             </ul>

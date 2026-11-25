@@ -1,15 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { MapPin, Navigation, RefreshCw, Check, Compass, Search, Globe } from 'lucide-react';
 import { useUserLocation } from '../contexts/LocationContext';
 
 const QUICK_PRESETS = [
-  { name: 'Kolkata / Central Emergency Hub', lat: 22.5638, lng: 88.3704, address: 'Sealdah & NRS Medical Corridor, Kolkata', city: 'Kolkata' },
-  { name: 'Kolkata / South Trauma Hub (SSKM)', lat: 22.5394, lng: 88.3427, address: 'AJC Bose Road, Bhowanipore, Kolkata', city: 'Kolkata' },
-  { name: 'Delhi / AIIMS Trauma Corridor', lat: 28.5672, lng: 77.2100, address: 'Ansari Nagar, Ring Road, New Delhi', city: 'New Delhi' },
-  { name: 'Delhi / Connaught Place Central', lat: 28.6315, lng: 77.2167, address: 'Connaught Place, Inner Circle, New Delhi', city: 'New Delhi' },
-  { name: 'Mumbai / KEM Trauma Hub (Parel)', lat: 19.0024, lng: 72.8427, address: 'Acharya Donde Marg, Parel, Mumbai', city: 'Mumbai' },
-  { name: 'Bengaluru / Victoria Hospital Hub', lat: 12.9634, lng: 77.5746, address: 'Fort Road, City Market, Bengaluru', city: 'Bengaluru' },
-  { name: 'Hyderabad / Osmania Emergency Hub', lat: 17.3850, lng: 78.4867, address: 'Afzal Gunj, Hyderabad', city: 'Hyderabad' },
+  { shortLabel: 'Kolkata (NRS)', name: 'Kolkata / Central Emergency Hub', lat: 22.5638, lng: 88.3704, address: 'Sealdah & NRS Medical Corridor, Kolkata', city: 'Kolkata', state: 'West Bengal' },
+  { shortLabel: 'Kolkata (SSKM)', name: 'Kolkata / South Trauma Hub (SSKM)', lat: 22.5394, lng: 88.3427, address: 'AJC Bose Road, Bhowanipore, Kolkata', city: 'Kolkata', state: 'West Bengal' },
+  { shortLabel: 'New Delhi Hub', name: 'Delhi / AIIMS Trauma Corridor', lat: 28.5672, lng: 77.2100, address: 'Ansari Nagar, Ring Road, New Delhi', city: 'New Delhi', state: 'Delhi' },
+  { shortLabel: 'Mumbai Hub', name: 'Mumbai / KEM Trauma Hub (Parel)', lat: 19.0024, lng: 72.8427, address: 'Acharya Donde Marg, Parel, Mumbai', city: 'Mumbai', state: 'Maharashtra' },
+  { shortLabel: 'Bengaluru Hub', name: 'Bengaluru / Victoria Hospital Hub', lat: 12.9634, lng: 77.5746, address: 'Fort Road, City Market, Bengaluru', city: 'Bengaluru', state: 'Karnataka' },
+  { shortLabel: 'Hyderabad Hub', name: 'Hyderabad / Osmania Emergency Hub', lat: 17.3850, lng: 78.4867, address: 'Afzal Gunj, Hyderabad', city: 'Hyderabad', state: 'Telangana' },
 ];
 
 export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
@@ -18,16 +17,38 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
   const [isDetecting, setIsDetecting] = useState(false);
   const [cityInput, setCityInput] = useState('');
   const [isSearchingCity, setIsSearchingCity] = useState(false);
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!dropdownOpen) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setDropdownOpen(false);
+      }
+    };
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setDropdownOpen(false);
+    };
+    document.addEventListener('mousedown', handleOutside);
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('mousedown', handleOutside);
+      document.removeEventListener('keydown', handleEsc);
+    };
+  }, [dropdownOpen]);
 
   const handleDetect = async () => {
     setIsDetecting(true);
+    setSearchError(null);
     await detectLiveLocation(true);
     setIsDetecting(false);
     setDropdownOpen(false);
   };
 
   const handleSelectPreset = (p: typeof QUICK_PRESETS[0]) => {
-    setManualLocation(p.lat, p.lng, p.address, p.city);
+    setSearchError(null);
+    setManualLocation(p.lat, p.lng, p.address, p.city, p.state);
     setDropdownOpen(false);
   };
 
@@ -35,11 +56,14 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
     e.preventDefault();
     if (!cityInput.trim()) return;
     setIsSearchingCity(true);
+    setSearchError(null);
     const ok = await searchAndSetCity(cityInput.trim());
     setIsSearchingCity(false);
     if (ok) {
       setCityInput('');
       setDropdownOpen(false);
+    } else {
+      setSearchError('Area not found — try a city or neighborhood name.');
     }
   };
 
@@ -50,9 +74,9 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
       case 'network':
         return { label: 'Wi-Fi / Network Fix', color: 'bg-blue-50 text-blue-700 border-blue-200' };
       case 'ip':
-        return { label: 'Live IP Network Area', color: 'bg-amber-50 text-amber-700 border-amber-200' };
+        return { label: 'Live Network Area', color: 'bg-amber-50 text-amber-700 border-amber-200' };
       default:
-        return { label: 'Selected Hub', color: 'bg-slate-100 text-slate-700 border-slate-200' };
+        return { label: 'Selected Location', color: 'bg-slate-100 text-slate-700 border-slate-200' };
     }
   };
 
@@ -60,13 +84,15 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
 
   if (compact) {
     return (
-      <div className="relative">
+      <div ref={containerRef} className="relative">
         <button
+          type="button"
           onClick={() => setDropdownOpen(!dropdownOpen)}
-          className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-semibold border border-slate-200 transition-all max-w-[210px] sm:max-w-[280px]"
-          title="Click to view or change your emergency response area"
+          aria-expanded={dropdownOpen}
+          aria-label="Change active live response location"
+          className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-[11px] font-semibold border border-slate-200 transition-all max-w-[140px] lg:max-w-[165px]"
         >
-          <span className="relative flex h-2 w-2">
+          <span className="relative flex h-2 w-2 shrink-0">
             <span className={`animate-ping absolute inline-flex h-full w-full rounded-full opacity-75 ${location.isLive ? 'bg-emerald-400' : 'bg-brand-400'}`}></span>
             <span className={`relative inline-flex rounded-full h-2 w-2 ${location.isLive ? 'bg-emerald-500' : 'bg-brand-500'}`}></span>
           </span>
@@ -75,10 +101,7 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
         </button>
 
         {dropdownOpen && (
-          <div
-            onMouseLeave={() => setDropdownOpen(false)}
-            className="absolute left-0 sm:right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-elevated border border-slate-200 p-4 z-50 animate-fade-in text-xs"
-          >
+          <div className="absolute left-0 sm:right-0 mt-2 w-80 sm:w-96 bg-white rounded-2xl shadow-elevated border border-slate-200 p-4 z-50 animate-fade-in text-xs">
             <div className="flex items-center justify-between pb-2 mb-2 border-b border-slate-100">
               <span className="font-extrabold text-slate-900 flex items-center gap-1.5">
                 <Compass className="w-4 h-4 text-brand-600" /> Live Response Area
@@ -89,10 +112,11 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
             </div>
 
             <p className="text-slate-600 mb-3 text-[11px] leading-relaxed">
-              Nearby hospitals, trauma centers, and ambulance dispatch are automatically centered on this location.
+              Nearby hospitals, live ambulance GPS tracking, and dispatch routes automatically center on this location.
             </p>
 
             <button
+              type="button"
               onClick={handleDetect}
               disabled={isDetecting}
               className="w-full mb-3 py-2.5 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold flex items-center justify-center gap-2 shadow-subtle transition-all active:scale-95 disabled:opacity-50"
@@ -101,13 +125,14 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
               {isDetecting ? 'Detecting Live Area...' : 'Auto-Detect My Live Location'}
             </button>
 
-            {/* City Search */}
-            <form onSubmit={handleSearchCity} className="mb-3 flex gap-1.5">
+            <form onSubmit={handleSearchCity} className="mb-2 flex gap-1.5">
+              <label htmlFor="compact-city-search" className="sr-only">Search city or locality</label>
               <input
+                id="compact-city-search"
                 type="text"
                 value={cityInput}
                 onChange={(e) => setCityInput(e.target.value)}
-                placeholder="Search any Indian city/locality (e.g. Kolkata, Howrah, Delhi)..."
+                placeholder="Search city or locality (e.g. Kolkata, Pune, Delhi)..."
                 className="flex-1 px-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-800 focus:outline-none focus:ring-1 focus:ring-brand-500"
               />
               <button
@@ -115,17 +140,21 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
                 disabled={isSearchingCity || !cityInput.trim()}
                 className="px-3 py-1.5 bg-slate-800 hover:bg-slate-900 text-white rounded-lg text-[11px] font-bold disabled:opacity-50"
               >
-                {isSearchingCity ? 'Locating...' : 'Set'}
+                {isSearchingCity ? '...' : 'Set'}
               </button>
             </form>
+            {searchError && (
+              <p role="alert" className="text-[11px] text-rose-600 font-semibold mb-2">{searchError}</p>
+            )}
 
             <div className="font-bold text-slate-400 text-[10px] uppercase tracking-wider mb-1.5">
-              Or Jump to Major Emergency Corridor
+              Or Select Emergency Hub
             </div>
             <div className="space-y-1 max-h-48 overflow-y-auto">
               {QUICK_PRESETS.map((p) => (
                 <button
                   key={p.name}
+                  type="button"
                   onClick={() => handleSelectPreset(p)}
                   className="w-full text-left p-2 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200 transition-all flex items-center justify-between"
                 >
@@ -158,7 +187,7 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
               </span>
               <span className="text-[11px] font-bold text-slate-600 flex items-center gap-1">
                 <Globe className="w-3 h-3 text-brand-600" />
-                {location.city || 'Detected City'}, {location.state || 'India'}
+                {location.city || 'Detected City'}{location.state ? `, ${location.state}` : ''}
               </span>
               {location.accuracy && (
                 <span className="text-[10px] text-slate-400 font-medium">
@@ -166,10 +195,10 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
                 </span>
               )}
             </div>
-            <h3 className="text-sm sm:text-base font-black text-slate-900 mt-1 flex items-center gap-1.5">
+            <h2 className="text-sm sm:text-base font-black text-slate-900 mt-1 flex items-center gap-1.5">
               <MapPin className="w-4 h-4 text-emergency-600 shrink-0" />
               {location.address}
-            </h3>
+            </h2>
             <span className="text-[11px] text-slate-500 font-mono">
               GPS Coordinates: {location.lat.toFixed(5)}°N, {location.lng.toFixed(5)}°E
             </span>
@@ -178,6 +207,7 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
 
         <div className="flex flex-wrap items-center gap-2">
           <button
+            type="button"
             onClick={handleDetect}
             disabled={isDetecting}
             className="px-4 py-2 bg-brand-600 hover:bg-brand-700 text-white rounded-xl text-xs font-bold flex items-center justify-center gap-2 shadow-subtle transition-all active:scale-95 disabled:opacity-50"
@@ -198,6 +228,7 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
           return (
             <button
               key={p.name}
+              type="button"
               onClick={() => handleSelectPreset(p)}
               className={`px-2.5 py-1 rounded-lg text-xs font-bold border transition-all ${
                 isActive
@@ -205,16 +236,17 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
                   : 'bg-white border-slate-200 text-slate-700 hover:border-brand-300 hover:bg-brand-50/50'
               }`}
             >
-              {p.city} Hub
+              {p.shortLabel}
             </button>
           );
         })}
 
-        {/* Inline Search */}
         <form onSubmit={handleSearchCity} className="flex items-center gap-1.5 ml-auto w-full sm:w-auto">
           <div className="relative flex-1 sm:w-48">
+            <label htmlFor="banner-city-search" className="sr-only">Search custom city or locality</label>
             <Search className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
+              id="banner-city-search"
               type="text"
               value={cityInput}
               onChange={(e) => setCityInput(e.target.value)}
@@ -231,6 +263,9 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
           </button>
         </form>
       </div>
+      {searchError && (
+        <p role="alert" className="text-xs text-rose-600 font-semibold">{searchError}</p>
+      )}
     </div>
   );
 };

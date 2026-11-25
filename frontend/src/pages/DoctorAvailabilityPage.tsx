@@ -1,8 +1,8 @@
-import React, { useState, useEffect } from 'react';
-import { UserCheck, ShieldCheck, PhoneCall, Building2, Stethoscope, RefreshCw, ToggleLeft, ToggleRight } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { PhoneCall, Stethoscope, RefreshCw, ToggleLeft, ToggleRight } from 'lucide-react';
 import { api } from '../services/api';
 import { wsClient } from '../services/websocket';
-import { Doctor } from '../types';
+import { Doctor, Hospital } from '../types';
 import { StatusBadge } from '../components/StatusBadge';
 
 const SPECIALIZATIONS = [
@@ -18,13 +18,14 @@ const SPECIALIZATIONS = [
 
 export const DoctorAvailabilityPage: React.FC = () => {
   const [doctors, setDoctors] = useState<Doctor[]>([]);
-  const [hospitals, setHospitals] = useState<any[]>([]);
+  const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [selectedSpec, setSelectedSpec] = useState<string>('ALL');
   const [selectedHospitalId, setSelectedHospitalId] = useState<number | 'ALL'>('ALL');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [loading, setLoading] = useState(true);
+  const [actionError, setActionError] = useState<string | null>(null);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [dList, hList] = await Promise.all([
@@ -37,15 +38,16 @@ export const DoctorAvailabilityPage: React.FC = () => {
       ]);
       setDoctors(dList);
       setHospitals(hList);
+      setActionError(null);
     } catch (e) {
       console.warn('Error loading doctors:', e);
     } finally {
       setLoading(false);
     }
-  }
+  }, [selectedSpec, selectedHospitalId, availableOnly]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
 
     // Real-time WebSocket updates for doctor duty changes
     const unsub = wsClient.on('DOCTOR_STATUS_UPDATED', (data) => {
@@ -59,18 +61,19 @@ export const DoctorAvailabilityPage: React.FC = () => {
     });
 
     return () => unsub();
-  }, [selectedSpec, selectedHospitalId, availableOnly]);
+  }, [loadData]);
 
   const toggleDoctorDuty = async (doc: Doctor) => {
     const newStatus = doc.current_status === 'AVAILABLE' ? 'IN_EMERGENCY' : 'AVAILABLE';
+    setActionError(null);
     try {
       await api.updateDoctorStatus(doc.id, {
         is_on_duty: true,
         current_status: newStatus,
       });
-      loadData();
-    } catch (err: any) {
-      alert('Error updating doctor status: ' + err.message);
+      await loadData();
+    } catch (err) {
+      setActionError('Error updating doctor status: ' + (err instanceof Error ? err.message : 'Unknown error'));
     }
   };
 
@@ -104,10 +107,18 @@ export const DoctorAvailabilityPage: React.FC = () => {
         </button>
       </div>
 
+      {actionError && (
+        <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-medium">
+          {actionError}
+        </div>
+      )}
+
       {/* Filter Controls */}
       <div className="flex flex-wrap items-center gap-3">
         {/* Hospital selector */}
+        <label htmlFor="doctor-hospital-filter" className="sr-only">Filter by hospital</label>
         <select
+          id="doctor-hospital-filter"
           value={selectedHospitalId}
           onChange={(e) => setSelectedHospitalId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
           className="text-xs p-2.5 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"

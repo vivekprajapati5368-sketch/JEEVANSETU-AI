@@ -60,9 +60,11 @@ export const RegisterPage: React.FC = () => {
 
           <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
+              <label htmlFor="register-full-name" className="block text-xs font-bold text-slate-700 mb-1">Full Name</label>
               <input
+                id="register-full-name"
                 type="text"
+                autoComplete="name"
                 required
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
@@ -72,9 +74,11 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
+              <label htmlFor="register-email" className="block text-xs font-bold text-slate-700 mb-1">Email Address</label>
               <input
+                id="register-email"
                 type="email"
+                autoComplete="email"
                 required
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -84,9 +88,11 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
+              <label htmlFor="register-phone" className="block text-xs font-bold text-slate-700 mb-1">Phone Number</label>
               <input
+                id="register-phone"
                 type="tel"
+                autoComplete="tel"
                 required
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
@@ -96,8 +102,9 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Role in Emergency System</label>
+              <label htmlFor="register-role" className="block text-xs font-bold text-slate-700 mb-1">Role in Emergency System</label>
               <select
+                id="register-role"
                 value={role}
                 onChange={(e) => setRole(e.target.value as UserRole)}
                 className="w-full text-xs p-3 rounded-xl border border-slate-300 text-slate-800 bg-white font-semibold"
@@ -112,9 +119,11 @@ export const RegisterPage: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Password</label>
+              <label htmlFor="register-password" className="block text-xs font-bold text-slate-700 mb-1">Password</label>
               <input
+                id="register-password"
                 type="password"
+                autoComplete="new-password"
                 required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}

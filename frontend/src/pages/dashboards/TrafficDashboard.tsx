@@ -1,17 +1,16 @@
-import React, { useState, useEffect } from 'react';
-import {
-  ShieldAlert, Navigation, CheckCircle2, Clock, MapPin,
-  AlertTriangle, RefreshCw, Radio
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ShieldAlert, RefreshCw, Radio } from 'lucide-react';
 import { api } from '../../services/api';
 import { wsClient } from '../../services/websocket';
 import { TrafficAlert } from '../../types';
+import { useUserLocation } from '../../contexts/LocationContext';
 
 export const TrafficDashboard: React.FC = () => {
+  const { location } = useUserLocation();
   const [alerts, setAlerts] = useState<TrafficAlert[]>([]);
   const [loading, setLoading] = useState(true);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await api.getTrafficAlerts();
@@ -21,10 +20,10 @@ export const TrafficDashboard: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadData();
+    void loadData();
 
     const unsubTraffic = wsClient.on('GREEN_CORRIDOR_UPDATED', (data) => {
       setAlerts((prev) =>
@@ -37,7 +36,7 @@ export const TrafficDashboard: React.FC = () => {
     });
 
     return () => unsubTraffic();
-  }, []);
+  }, [loadData]);
 
   const updateClearance = async (alertId: number, status: string, notes: string) => {
     try {
@@ -45,7 +44,7 @@ export const TrafficDashboard: React.FC = () => {
         signal_clearance_status: status,
         traffic_officer_notes: notes,
       });
-      loadData();
+      void loadData();
     } catch (err: any) {
       alert('Error updating clearance: ' + err.message);
     }
@@ -53,12 +52,11 @@ export const TrafficDashboard: React.FC = () => {
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-600 mb-1">
             <Radio className="w-4 h-4 text-emerald-600 animate-pulse" />
-            Delhi Traffic Police Command • Green Corridor Protocol
+            Smart Traffic Police Command • {location.city || 'Regional'} Green Corridor Protocol
           </div>
           <h1 className="text-3xl font-black text-slate-900 tracking-tight">
             Emergency Traffic Signal & Corridor Management
@@ -69,21 +67,25 @@ export const TrafficDashboard: React.FC = () => {
         </div>
 
         <button
-          onClick={loadData}
+          type="button"
+          onClick={() => void loadData()}
           className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all w-fit"
         >
-          <RefreshCw className="w-4 h-4" /> Refresh Junction Grid
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh Junction Grid
         </button>
       </div>
 
-      {/* ACTIVE EMERGENCY CORRIDORS */}
       <div className="space-y-6">
         <h2 className="text-xl font-black text-slate-900 flex items-center gap-2">
           <ShieldAlert className="w-5 h-5 text-emergency-600" />
           Active Green Corridors ({alerts.length})
         </h2>
 
-        {alerts.length === 0 ? (
+        {loading ? (
+          <div className="medical-card p-12 text-center text-slate-400 text-xs">
+            Loading traffic junction signals...
+          </div>
+        ) : alerts.length === 0 ? (
           <div className="medical-card p-12 text-center text-slate-500 text-xs">
             No active emergency corridor clearances requested at this moment.
           </div>
@@ -118,9 +120,9 @@ export const TrafficDashboard: React.FC = () => {
                   </p>
                 </div>
 
-                {/* Status Toggle Buttons */}
                 <div className="flex flex-wrap items-center gap-2">
                   <button
+                    type="button"
                     onClick={() =>
                       updateClearance(
                         al.id,
@@ -133,6 +135,7 @@ export const TrafficDashboard: React.FC = () => {
                     Set Green Corridor
                   </button>
                   <button
+                    type="button"
                     onClick={() =>
                       updateClearance(
                         al.id,
@@ -147,7 +150,6 @@ export const TrafficDashboard: React.FC = () => {
                 </div>
               </div>
 
-              {/* Waypoints & Officer notes */}
               <div className="bg-slate-50 p-4 rounded-xl border border-slate-200 text-xs space-y-2">
                 <div className="flex justify-between">
                   <span className="text-slate-500">Origin Incident:</span>

@@ -6,18 +6,11 @@ import math
 from backend.app.database import get_db
 from backend.app.models import Hospital, HospitalBed, Doctor, BedCategory
 from backend.app.schemas import VoiceIntakeRequest, TriageResult
+from backend.app.routers.hospitals import haversine_km
 from backend.app.services.nlp_emergency import emergency_nlp
 from backend.app.services.ml_predictor import ml_predictor
 
 router = APIRouter(prefix="/ai", tags=["AI Emergency Assistant & Triage"])
-
-def haversine_km(lat1, lon1, lat2, lon2):
-    R = 6371.0
-    dlat = math.radians(lat2 - lat1)
-    dlon = math.radians(lon2 - lon1)
-    a = math.sin(dlat / 2)**2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dlon / 2)**2
-    c = 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
-    return round(R * c, 2)
 
 @router.post("/voice-triage", response_model=TriageResult)
 def voice_triage_intake(intake: VoiceIntakeRequest):

@@ -1,8 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  ShieldAlert, Activity, Navigation, Hospital as HospitalIcon,
-  Users, RefreshCw, CheckCircle2, AlertTriangle, Key
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { ShieldAlert, RefreshCw, Key } from 'lucide-react';
 import { api } from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -11,37 +8,30 @@ export const AdminDashboard: React.FC = () => {
   const { user, quickDemoLogin } = useAuth();
   const [summary, setSummary] = useState<any | null>(null);
   const [emergencies, setEmergencies] = useState<any[]>([]);
-  const [hospitals, setHospitals] = useState<any[]>([]);
-  const [ambulances, setAmbulances] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
-      const [sum, emList, hList, aList] = await Promise.all([
+      const [sum, emList] = await Promise.all([
         api.getAnalyticsSummary(),
         api.getEmergencies(),
-        api.getHospitals(),
-        api.getAmbulances(),
       ]);
       setSummary(sum);
       setEmergencies(emList);
-      setHospitals(hList);
-      setAmbulances(aList);
     } catch (e) {
       console.warn('Error loading admin dashboard:', e);
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-      {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-6 border-b border-slate-200">
         <div>
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-purple-600 mb-1">
@@ -57,14 +47,14 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
         <button
-          onClick={loadData}
+          type="button"
+          onClick={() => void loadData()}
           className="flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-xl text-xs font-bold transition-all w-fit"
         >
-          <RefreshCw className="w-4 h-4" /> Refresh Grid
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} /> Refresh Grid
         </button>
       </div>
 
-      {/* METRICS BANNER */}
       {summary && (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
           <div className="medical-card p-5">
@@ -76,7 +66,7 @@ export const AdminDashboard: React.FC = () => {
           <div className="medical-card p-5">
             <span className="text-xs font-bold uppercase tracking-wider text-vital-600">Active Fleet Dispatched</span>
             <div className="text-3xl font-black text-vital-600 mt-1">{summary.active_dispatches}</div>
-            <p className="text-[11px] text-slate-500 mt-1">Live tracking active</p>
+            <p className="text-[11px] text-slate-500 mt-1">Across {summary.participating_hospitals} hospitals</p>
           </div>
 
           <div className="medical-card p-5">
@@ -93,14 +83,14 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* DEMO ROLE SWITCHER (For Testing & Verification) */}
+      {/* DEMO ROLE SWITCHER */}
       <div className="medical-card p-6 bg-gradient-to-r from-brand-900 to-slate-900 text-white">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-4">
           <div>
-            <h3 className="text-base font-bold flex items-center gap-2">
+            <h2 className="text-base font-bold flex items-center gap-2">
               <Key className="w-5 h-5 text-amber-400" />
-              Instant Role Impersonation for Verification & QA Testing
-            </h3>
+              Instant Role Switcher for Verification & Testing
+            </h2>
             <p className="text-xs text-slate-300 mt-1">
               Switch role context instantly to test workflows without needing multiple browsers.
             </p>
@@ -111,34 +101,19 @@ export const AdminDashboard: React.FC = () => {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          <button
-            onClick={() => quickDemoLogin('SUPER_ADMIN')}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20"
-          >
+          <button type="button" onClick={() => quickDemoLogin('SUPER_ADMIN')} className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20">
             Super Admin
           </button>
-          <button
-            onClick={() => quickDemoLogin('HOSPITAL_ADMIN')}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20"
-          >
-            AIIMS Hospital Admin
+          <button type="button" onClick={() => quickDemoLogin('HOSPITAL_ADMIN')} className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20">
+            Hospital Admin
           </button>
-          <button
-            onClick={() => quickDemoLogin('DOCTOR')}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20"
-          >
+          <button type="button" onClick={() => quickDemoLogin('DOCTOR')} className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20">
             ER Doctor (Dr. Sharma)
           </button>
-          <button
-            onClick={() => quickDemoLogin('AMBULANCE_OPERATOR')}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20"
-          >
+          <button type="button" onClick={() => quickDemoLogin('AMBULANCE_OPERATOR')} className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20">
             Ambulance Paramedic
           </button>
-          <button
-            onClick={() => quickDemoLogin('TRAFFIC_POLICE')}
-            className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20"
-          >
+          <button type="button" onClick={() => quickDemoLogin('TRAFFIC_POLICE')} className="px-3 py-1.5 bg-white/10 hover:bg-white/20 text-white rounded-lg text-xs font-bold border border-white/20">
             Traffic Police Command
           </button>
         </div>
@@ -146,18 +121,19 @@ export const AdminDashboard: React.FC = () => {
 
       {/* ALL RECENT EMERGENCIES TABLE */}
       <div className="medical-card p-6 space-y-4">
-        <h3 className="text-base font-black text-slate-900">Live Incident Stream & Dispatch Queue</h3>
+        <h2 className="text-base font-black text-slate-900">Live Incident Stream & Dispatch Queue</h2>
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
+            <caption className="sr-only">Recent emergency SOS reports</caption>
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase font-extrabold text-[11px]">
               <tr>
-                <th className="py-3 px-4">Emergency Code</th>
-                <th className="py-3 px-4">Accident Type</th>
-                <th className="py-3 px-4">Severity</th>
-                <th className="py-3 px-4">Injured</th>
-                <th className="py-3 px-4">Status</th>
-                <th className="py-3 px-4">Logged Time</th>
+                <th scope="col" className="py-3 px-4">Emergency Code</th>
+                <th scope="col" className="py-3 px-4">Accident Type</th>
+                <th scope="col" className="py-3 px-4">Severity</th>
+                <th scope="col" className="py-3 px-4">Injured</th>
+                <th scope="col" className="py-3 px-4">Status</th>
+                <th scope="col" className="py-3 px-4">Logged Time</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">

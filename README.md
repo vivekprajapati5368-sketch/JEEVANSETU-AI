@@ -64,7 +64,7 @@ flowchart LR
 
 ### 6. Regional Blood Bank Inventory Matrix
 - Tracks available units for all 8 blood groups: **A+, A-, B+, B-, AB+, AB-, O+, O-**.
-- Verified government-licensed transfusion centers across Delhi NCR.
+- Verified government-licensed transfusion centers across major regional emergency hubs.
 
 ### 7. Emergency Doctor Duty Roster
 - Comprehensive roster of on-call emergency physicians, trauma surgeons, cardiologists, and neurosurgeons.
@@ -140,7 +140,8 @@ Use standard password: **`Password@123`** (or click **"Demo Login"** in the top 
 - **[API Integration Report](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/API_INTEGRATION_REPORT.md)**: Zero-cost API evaluation and security audit.
 - **[Testing Report](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/TESTING_REPORT.md)**: Automated test suite verification & 100% pass record.
 - **[Installation Guide](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/INSTALLATION_GUIDE.md)**: Local developer setup instructions.
-- **[Deployment Guide](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/DEPLOYMENT_GUIDE.md)**: Production cloud deployment to Vercel and Render.
+- **[Deployment Guide](DEPLOYMENT_GUIDE.md)**: Production cloud deployment to GitHub Pages and Render.
+- **[GitHub Deployment Guide](GITHUB_DEPLOYMENT_GUIDE.md)**: Step-by-step GitHub Actions CI/CD & Pages setup.
 - **[Known Limitations Report](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/KNOWN_LIMITATIONS_REPORT.md)**: Municipal ATCS and hardware considerations.
 - **[Future Mobile App Plan](file:///c:/Users/Vivek/Desktop/JEEVANSETU%20AI/FUTURE_MOBILE_APP_PLAN.md)**: Native Android & iOS roadmap.
 

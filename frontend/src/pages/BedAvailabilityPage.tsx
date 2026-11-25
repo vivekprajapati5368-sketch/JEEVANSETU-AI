@@ -1,13 +1,13 @@
-import React, { useState, useEffect } from 'react';
-import { Activity, ShieldCheck, RefreshCw, Edit3, Check, X, Building2 } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Activity, RefreshCw, Edit3, Check, X, Building2 } from 'lucide-react';
 import { api } from '../services/api';
 import { wsClient } from '../services/websocket';
-import { BedCategory, HospitalBed } from '../types';
+import { Hospital, HospitalBed } from '../types';
 
 export const BedAvailabilityPage: React.FC = () => {
   const [beds, setBeds] = useState<HospitalBed[]>([]);
-  const [summary, setSummary] = useState<any | null>(null);
-  const [hospitals, setHospitals] = useState<any[]>([]);
+  const [summary, setSummary] = useState<{ total_beds: number; occupied_beds: number; reserved_beds: number; available_beds: number; occupancy_rate_pct?: number } | null>(null);
+  const [hospitals, setHospitals] = useState<Hospital[]>([]);
   const [selectedHospitalId, setSelectedHospitalId] = useState<number | 'ALL'>('ALL');
   const [selectedCategory, setSelectedCategory] = useState<string>('ALL');
   const [editingBed, setEditingBed] = useState<HospitalBed | null>(null);
@@ -15,7 +15,7 @@ export const BedAvailabilityPage: React.FC = () => {
   const [editReserved, setEditReserved] = useState<number>(0);
   const [isUpdating, setIsUpdating] = useState(false);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     try {
       const [bList, bSum, hList] = await Promise.all([
         api.getBeds({
@@ -31,10 +31,10 @@ export const BedAvailabilityPage: React.FC = () => {
     } catch (e) {
       console.warn('Error loading bed inventory:', e);
     }
-  }
+  }, [selectedHospitalId, selectedCategory]);
 
   useEffect(() => {
-    loadData();
+    void loadData();
 
     // Real-time WebSocket updates
     const unsub = wsClient.on('BED_INVENTORY_UPDATED', (data) => {
@@ -48,7 +48,18 @@ export const BedAvailabilityPage: React.FC = () => {
     });
 
     return () => unsub();
-  }, [selectedHospitalId, selectedCategory]);
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!editingBed) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setEditingBed(null);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [editingBed]);
 
   const handleOpenEdit = (bed: HospitalBed) => {
     setEditingBed(bed);
@@ -110,7 +121,9 @@ export const BedAvailabilityPage: React.FC = () => {
           <div className="medical-card p-5">
             <span className="text-xs font-bold uppercase tracking-wider text-slate-500">Total Bed Capacity</span>
             <div className="text-3xl font-black text-slate-900 mt-1">{summary.total_beds}</div>
-            <p className="text-[11px] text-slate-500 mt-1">Across 6 networked hospitals</p>
+            <p className="text-[11px] text-slate-500 mt-1">
+              Across {hospitals.length} networked hospital{hospitals.length === 1 ? '' : 's'}
+            </p>
           </div>
 
           <div className="medical-card p-5">
@@ -138,7 +151,9 @@ export const BedAvailabilityPage: React.FC = () => {
         {/* Hospital Filter */}
         <div className="flex items-center gap-2">
           <Building2 className="w-4 h-4 text-slate-400" />
+          <label htmlFor="bed-hospital-filter" className="sr-only">Filter beds by hospital</label>
           <select
+            id="bed-hospital-filter"
             value={selectedHospitalId}
             onChange={(e) => setSelectedHospitalId(e.target.value === 'ALL' ? 'ALL' : Number(e.target.value))}
             className="text-xs p-2 rounded-lg border border-slate-300 bg-white font-semibold text-slate-800"
@@ -174,15 +189,16 @@ export const BedAvailabilityPage: React.FC = () => {
       <div className="medical-card overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
+            <caption className="sr-only">Hospital ward bed capacity and live availability inventory</caption>
             <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase tracking-wider font-extrabold text-[11px]">
               <tr>
-                <th className="py-3 px-4">Hospital Name</th>
-                <th className="py-3 px-4">Ward / Bed Category</th>
-                <th className="py-3 px-4 text-center">Total</th>
-                <th className="py-3 px-4 text-center">Occupied</th>
-                <th className="py-3 px-4 text-center">Reserved</th>
-                <th className="py-3 px-4 text-center">Available</th>
-                <th className="py-3 px-4 text-right">Action</th>
+                <th scope="col" className="py-3 px-4">Hospital Name</th>
+                <th scope="col" className="py-3 px-4">Ward / Bed Category</th>
+                <th scope="col" className="py-3 px-4 text-center">Total</th>
+                <th scope="col" className="py-3 px-4 text-center">Occupied</th>
+                <th scope="col" className="py-3 px-4 text-center">Reserved</th>
+                <th scope="col" className="py-3 px-4 text-center">Available</th>
+                <th scope="col" className="py-3 px-4 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100 font-medium">
@@ -219,24 +235,32 @@ export const BedAvailabilityPage: React.FC = () => {
 
       {/* EDIT MODAL */}
       {editingBed && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="bed-edit-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
           <div className="bg-white rounded-2xl shadow-elevated border border-slate-200 max-w-sm w-full p-6 relative">
             <button
+              type="button"
               onClick={() => setEditingBed(null)}
+              aria-label="Close bed editor"
               className="absolute top-4 right-4 p-1 text-slate-400 hover:text-slate-600"
             >
               <X className="w-5 h-5" />
             </button>
 
-            <h3 className="text-base font-black text-slate-900 mb-1">
+            <h3 id="bed-edit-modal-title" className="text-base font-black text-slate-900 mb-1">
               Update {editingBed.bed_category} Beds
             </h3>
             <p className="text-xs text-slate-500 mb-4">{getHospitalName(editingBed.hospital_id)}</p>
 
             <form onSubmit={handleSaveBed} className="space-y-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Total Fixed Capacity</label>
+                <label htmlFor="bed-total-capacity" className="block text-xs font-bold text-slate-700 mb-1">Total Fixed Capacity</label>
                 <input
+                  id="bed-total-capacity"
                   type="number"
                   disabled
                   value={editingBed.total_beds}
@@ -245,8 +269,9 @@ export const BedAvailabilityPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Currently Occupied</label>
+                <label htmlFor="bed-occupied-input" className="block text-xs font-bold text-slate-700 mb-1">Currently Occupied</label>
                 <input
+                  id="bed-occupied-input"
                   type="number"
                   min={0}
                   max={editingBed.total_beds}
@@ -257,8 +282,9 @@ export const BedAvailabilityPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Reserved for Inbound Ambulances</label>
+                <label htmlFor="bed-reserved-input" className="block text-xs font-bold text-slate-700 mb-1">Reserved for Inbound Ambulances</label>
                 <input
+                  id="bed-reserved-input"
                   type="number"
                   min={0}
                   max={editingBed.total_beds - editOccupied}

@@ -154,6 +154,7 @@ class AmbulanceResponse(AmbulanceBase):
     id: int
     hospital_id: Optional[int] = None
     current_status: AmbulanceStatus
+    distance_km: Optional[float] = None
     updated_at: datetime
 
 # ----------------- Emergency Report -----------------

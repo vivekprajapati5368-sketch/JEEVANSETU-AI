@@ -9,12 +9,15 @@ from backend.app.models import Ambulance, AmbulanceStatus, AmbulanceLocation, Em
 from backend.app.schemas import (
     AmbulanceResponse, AmbulanceLocationUpdate, AmbulanceStatusUpdate
 )
+from backend.app.routers.hospitals import haversine_km
 from backend.app.services.websocket_manager import ws_manager
 
 router = APIRouter(prefix="/ambulances", tags=["Ambulances & Fleet Dispatch"])
 
 @router.get("", response_model=List[AmbulanceResponse])
 def list_ambulances(
+    lat: Optional[float] = None,
+    lng: Optional[float] = None,
     status: Optional[AmbulanceStatus] = None,
     hospital_id: Optional[int] = None,
     ambulance_type: Optional[str] = None,
@@ -27,7 +30,18 @@ def list_ambulances(
         query = query.filter(Ambulance.hospital_id == hospital_id)
     if ambulance_type:
         query = query.filter(Ambulance.ambulance_type.ilike(f"%{ambulance_type}%"))
-    return query.all()
+
+    ambulances = query.all()
+    results = []
+    for amb in ambulances:
+        dist = haversine_km(lat, lng, amb.current_lat, amb.current_lng) if (lat is not None and lng is not None) else None
+        resp = AmbulanceResponse.model_validate(amb)
+        resp.distance_km = dist
+        results.append(resp)
+
+    if lat is not None and lng is not None:
+        results.sort(key=lambda x: x.distance_km if x.distance_km is not None else 999999)
+    return results
 
 @router.get("/fleet-summary")
 def get_fleet_summary(db: Session = Depends(get_db)):
@@ -126,10 +140,16 @@ async def update_ambulance_status(
 
     return ambulance
 
-async def run_gps_simulation(ambulance_id: int, target_lat: float, target_lng: float):
+async def run_gps_simulation(
+    ambulance_id: int,
+    target_lat: float,
+    target_lng: float,
+    start_lat: Optional[float] = None,
+    start_lng: Optional[float] = None
+):
     """
     Asynchronous GPS progression: smoothly shifts coordinates towards destination
-    and broadcasts every 2 seconds via WebSockets.
+    and broadcasts every 1.5 seconds via WebSockets.
     """
     from backend.app.database import SessionLocal
     db = SessionLocal()
@@ -138,18 +158,20 @@ async def run_gps_simulation(ambulance_id: int, target_lat: float, target_lng: f
         if not amb:
             return
 
-        start_lat, start_lng = amb.current_lat, amb.current_lng
+        orig_lat = start_lat if start_lat is not None else amb.current_lat
+        orig_lng = start_lng if start_lng is not None else amb.current_lng
         steps = 10
         for i in range(1, steps + 1):
-            await asyncio.sleep(2)
+            await asyncio.sleep(1.5)
             fraction = i / steps
-            curr_lat = start_lat + (target_lat - start_lat) * fraction
-            curr_lng = start_lng + (target_lng - start_lng) * fraction
+            curr_lat = orig_lat + (target_lat - orig_lat) * fraction
+            curr_lng = orig_lng + (target_lng - orig_lng) * fraction
             speed = 52.0 if i < steps else 0.0
 
             amb.current_lat = round(curr_lat, 6)
             amb.current_lng = round(curr_lng, 6)
             amb.speed_kmh = speed
+            amb.updated_at = datetime.datetime.utcnow()
             db.commit()
 
             await ws_manager.broadcast_all({
@@ -174,6 +196,8 @@ async def trigger_route_simulation(
     target_lat: float,
     target_lng: float,
     background_tasks: BackgroundTasks,
+    start_lat: Optional[float] = None,
+    start_lng: Optional[float] = None,
     db: Session = Depends(get_db)
 ):
     """
@@ -183,8 +207,20 @@ async def trigger_route_simulation(
     if not ambulance:
         raise HTTPException(status_code=404, detail="Ambulance not found")
 
+    if start_lat is not None and start_lng is not None:
+        ambulance.current_lat = start_lat
+        ambulance.current_lng = start_lng
     ambulance.current_status = AmbulanceStatus.ON_THE_WAY
+    ambulance.speed_kmh = 48.0
+    ambulance.updated_at = datetime.datetime.utcnow()
     db.commit()
 
-    background_tasks.add_task(run_gps_simulation, ambulance_id, target_lat, target_lng)
+    background_tasks.add_task(
+        run_gps_simulation,
+        ambulance_id,
+        target_lat,
+        target_lng,
+        start_lat,
+        start_lng,
+    )
     return {"status": "Route simulation started in background", "target": {"lat": target_lat, "lng": target_lng}}

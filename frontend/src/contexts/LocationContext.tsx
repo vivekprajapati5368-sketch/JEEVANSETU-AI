@@ -20,48 +20,61 @@ interface LocationContextType {
   status: LocationStatus;
   errorMessage: string | null;
   detectLiveLocation: (showNotification?: boolean) => Promise<UserLocation | null>;
-  setManualLocation: (lat: number, lng: number, address: string, city?: string) => void;
+  setManualLocation: (lat: number, lng: number, address: string, city?: string, state?: string) => void;
   searchAndSetCity: (cityName: string) => Promise<boolean>;
   isWatching: boolean;
   toggleLiveTracking: () => void;
 }
 
-// Default fallback (Kolkata / Delhi central emergency hub)
+const STORAGE_KEY = 'jeevansetu_user_location_v2';
+
+// Neutral pan-India fallback until browser GPS / Wi-Fi / IP location resolves automatically
 const DEFAULT_LOCATION: UserLocation = {
   lat: 22.5626,
   lng: 88.3630,
-  address: 'Central Kolkata Emergency Corridor',
+  address: 'Central Emergency Corridor',
   city: 'Kolkata',
   state: 'West Bengal',
   pincode: '700012',
   accuracy: 25,
   isLive: false,
-  source: 'manual',
-  timestamp: Date.now(),
+  source: 'ip',
+  timestamp: 0,
 };
 
 const LocationContext = createContext<LocationContextType | undefined>(undefined);
 
-export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [location, setLocation] = useState<UserLocation>(() => {
-    try {
-      const saved = localStorage.getItem('jeevansetu_user_location');
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (parsed.lat && parsed.lng) return parsed;
+function readSavedLocation(): UserLocation | null {
+  try {
+    const saved = localStorage.getItem(STORAGE_KEY);
+    if (saved) {
+      const parsed = JSON.parse(saved);
+      if (typeof parsed.lat === 'number' && typeof parsed.lng === 'number') {
+        return parsed;
       }
-      return DEFAULT_LOCATION;
-    } catch {
-      return DEFAULT_LOCATION;
     }
-  });
+  } catch {
+    // Ignore storage read failure
+  }
+  return null;
+}
 
+function persistLocation(loc: UserLocation) {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(loc));
+  } catch {
+    // Ignore storage quota failure
+  }
+}
+
+export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const [location, setLocation] = useState<UserLocation>(() => readSavedLocation() || DEFAULT_LOCATION);
   const [status, setStatus] = useState<LocationStatus>('INITIALIZING');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isWatching, setIsWatching] = useState<boolean>(false);
   const [watchId, setWatchId] = useState<number | null>(null);
 
-  // Reverse Geocoding using OpenStreetMap Nominatim with retry & local heuristic fallback
+  // Reverse Geocoding using OpenStreetMap Nominatim with timeout and coordinate fallback
   const reverseGeocode = async (lat: number, lng: number): Promise<{ address: string; city: string; state?: string; pincode?: string }> => {
     try {
       const controller = new AbortController();
@@ -88,18 +101,18 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const state = addr.state || 'India';
         const postcode = addr.postcode || '';
 
-        const addressParts = [road, suburb, city, state].filter(Boolean);
+        const addressParts = Array.from(new Set([road, suburb, city, state].filter(Boolean)));
         const fullAddress = addressParts.length > 0 ? addressParts.join(', ') : data.display_name || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
 
         return {
           address: fullAddress,
-          city: city,
-          state: state,
+          city,
+          state,
           pincode: postcode,
         };
       }
-    } catch (_) {
-      // Ignore network abort, fallback to coordinates
+    } catch {
+      // Fallback to coordinate label
     }
 
     return {
@@ -109,13 +122,12 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     };
   };
 
-  // IP-based Geolocation Fallback (resolves real city & lat/lng instantly without browser permission requirement)
+  // IP-based Geolocation Fallback (resolves city & lat/lng automatically without hardware GPS)
   const fetchIpLocation = async (): Promise<UserLocation | null> => {
     try {
       const controller = new AbortController();
       const timeoutId = setTimeout(() => controller.abort(), 3500);
 
-      // Provider 1: ipwho.is (Free, fast, no API key needed, high accuracy in India)
       const res = await fetch('https://ipwho.is/', { signal: controller.signal });
       clearTimeout(timeoutId);
 
@@ -124,12 +136,11 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         if (data.success !== false && data.latitude && data.longitude) {
           const city = data.city || 'Local Area';
           const region = data.region || 'India';
-          const fullAddr = `${city}, ${region} (IP Network Location)`;
           return {
             lat: data.latitude,
             lng: data.longitude,
-            address: fullAddr,
-            city: city,
+            address: `${city}, ${region} (Network Location)`,
+            city,
             state: region,
             pincode: data.postal || '',
             accuracy: 500,
@@ -139,8 +150,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           };
         }
       }
-    } catch (_) {
-      // Try secondary provider
+    } catch {
       try {
         const res2 = await fetch('https://freeipapi.com/api/json');
         if (res2.ok) {
@@ -149,7 +159,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             return {
               lat: d2.latitude,
               lng: d2.longitude,
-              address: `${d2.cityName}, ${d2.regionName} (IP Geolocation)`,
+              address: `${d2.cityName}, ${d2.regionName} (Network Location)`,
               city: d2.cityName || 'Local Area',
               state: d2.regionName || 'India',
               pincode: d2.zipCode || '',
@@ -161,7 +171,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           }
         }
       } catch (err) {
-        console.warn('IP geolocation fallback failed:', err);
+        console.warn('IP geolocation fallback unavailable:', err);
       }
     }
     return null;
@@ -172,7 +182,6 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setStatus('LOCATING');
     setErrorMessage(null);
 
-    // Helper to process resolved browser coordinates
     const handleBrowserPosition = async (position: GeolocationPosition, source: 'gps' | 'network'): Promise<UserLocation> => {
       const { latitude, longitude, accuracy } = position.coords;
       const geoInfo = await reverseGeocode(latitude, longitude);
@@ -186,15 +195,13 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         pincode: geoInfo.pincode,
         accuracy: Math.round(accuracy),
         isLive: true,
-        source: source,
+        source,
         timestamp: Date.now(),
       };
 
       setLocation(newLoc);
       setStatus('SUCCESS');
-      try {
-        localStorage.setItem('jeevansetu_user_location', JSON.stringify(newLoc));
-      } catch {}
+      persistLocation(newLoc);
 
       if (showNotification && 'Notification' in window && Notification.permission === 'granted') {
         new Notification('JEEVANSETU AI - Live Area Detected', {
@@ -216,7 +223,7 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         });
         return await handleBrowserPosition(pos, 'gps');
-      } catch (err: any) {
+      } catch {
         // Stage 2: Retry with network / Wi-Fi triangulation if GPS timed out or unavailable
         try {
           const networkPos = await new Promise<GeolocationPosition>((resolve, reject) => {
@@ -227,76 +234,84 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             });
           });
           return await handleBrowserPosition(networkPos, 'network');
-        } catch (_) {
-          // Browser geolocation failed or was denied -> Proceed to IP Stage
+        } catch {
+          // Browser geolocation unavailable or denied -> fall back to IP geolocation
         }
       }
     }
 
-    // Stage 3: Instant IP Geolocation Fallback (Works 100% on all desktops & denied permissions)
+    // Stage 3: Instant IP Geolocation Fallback
     const ipLoc = await fetchIpLocation();
     if (ipLoc) {
-      // Reverse geocode to get richer street/suburb details if possible
       const extra = await reverseGeocode(ipLoc.lat, ipLoc.lng);
       const refinedLoc: UserLocation = {
         ...ipLoc,
-        address: extra.address !== `Live Area Coordinates: ${ipLoc.lat.toFixed(4)}°N, ${ipLoc.lng.toFixed(4)}°E` ? extra.address : ipLoc.address,
+        address: extra.address.startsWith('Live Area Coordinates:') ? ipLoc.address : extra.address,
         city: extra.city !== 'Current Area' ? extra.city : ipLoc.city,
         state: extra.state || ipLoc.state,
       };
 
       setLocation(refinedLoc);
       setStatus('SUCCESS');
-      try {
-        localStorage.setItem('jeevansetu_user_location', JSON.stringify(refinedLoc));
-      } catch {}
+      persistLocation(refinedLoc);
       return refinedLoc;
     }
 
-    // If all fail, keep current or default
     setStatus('UNAVAILABLE');
     setErrorMessage('Location could not be automatically detected. Please choose your city or area manually.');
     return null;
   }, []);
 
-  const setManualLocation = (lat: number, lng: number, address: string, city: string = 'Custom Area') => {
+  const setManualLocation = (
+    lat: number,
+    lng: number,
+    address: string,
+    city: string = 'Custom Area',
+    state: string = 'India'
+  ) => {
     const customLoc: UserLocation = {
       lat,
       lng,
       address,
       city,
+      state,
       isLive: false,
       source: 'manual',
       timestamp: Date.now(),
     };
     setLocation(customLoc);
     setStatus('SUCCESS');
-    try {
-      localStorage.setItem('jeevansetu_user_location', JSON.stringify(customLoc));
-    } catch {}
+    setErrorMessage(null);
+    persistLocation(customLoc);
   };
 
-  // Search any city/locality in India and jump live location there
+  // Search any city/locality and jump live location there
   const searchAndSetCity = async (cityName: string): Promise<boolean> => {
-    try {
+    const tryQuery = async (query: string) => {
       const res = await fetch(
-        `https://nominatim.openstreetmap.org/search?format=json&q=${encodeURIComponent(cityName + ', India')}&limit=1`,
+        `https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&q=${encodeURIComponent(query)}&limit=1`,
         {
           headers: {
+            'Accept-Language': 'en',
             'User-Agent': 'JEEVANSETU-AI-Emergency-Response/1.0',
           },
         }
       );
-      if (res.ok) {
-        const results = await res.json();
-        if (results && results.length > 0) {
-          const item = results[0];
-          const lat = parseFloat(item.lat);
-          const lng = parseFloat(item.lon);
-          const disp = item.display_name.split(',')[0];
-          setManualLocation(lat, lng, item.display_name, disp || cityName);
-          return true;
-        }
+      if (!res.ok) return null;
+      const results = await res.json();
+      return Array.isArray(results) && results.length > 0 ? results[0] : null;
+    };
+
+    try {
+      const item = (await tryQuery(cityName)) || (await tryQuery(`${cityName}, India`));
+      if (item) {
+        const lat = parseFloat(item.lat);
+        const lng = parseFloat(item.lon);
+        const addrObj = item.address || {};
+        const city = addrObj.city || addrObj.town || addrObj.village || addrObj.state_district || item.display_name.split(',')[0].trim();
+        const state = addrObj.state || 'India';
+        setManualLocation(lat, lng, item.display_name, city || cityName, state);
+        return true;
       }
     } catch (e) {
       console.warn('City search failed:', e);
@@ -313,15 +328,19 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       const id = navigator.geolocation.watchPosition(
         async (position) => {
           const { latitude, longitude, accuracy } = position.coords;
-          setLocation((prev) => ({
-            ...prev,
-            lat: latitude,
-            lng: longitude,
-            accuracy: Math.round(accuracy),
-            isLive: true,
-            source: 'gps',
-            timestamp: Date.now(),
-          }));
+          setLocation((prev) => {
+            const updated: UserLocation = {
+              ...prev,
+              lat: latitude,
+              lng: longitude,
+              accuracy: Math.round(accuracy),
+              isLive: true,
+              source: 'gps',
+              timestamp: Date.now(),
+            };
+            persistLocation(updated);
+            return updated;
+          });
         },
         (err) => console.warn('Watch location error:', err),
         { enableHighAccuracy: true, maximumAge: 5000 }
@@ -331,9 +350,15 @@ export const LocationProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  // Auto-detect on initial mount
+  // Auto-detect on initial mount ONLY if no fresh manual choice was explicitly pinned by the user
   useEffect(() => {
-    detectLiveLocation();
+    const saved = readSavedLocation();
+    const isFreshManualChoice = saved?.source === 'manual' && Date.now() - saved.timestamp < 6 * 60 * 60 * 1000;
+    if (isFreshManualChoice) {
+      setStatus('SUCCESS');
+      return;
+    }
+    void detectLiveLocation();
   }, [detectLiveLocation]);
 
   return (

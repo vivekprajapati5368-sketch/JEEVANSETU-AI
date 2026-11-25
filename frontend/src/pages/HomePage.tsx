@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  ShieldAlert, Navigation, HeartPulse, Activity, Droplet, UserCheck,
-  Clock, ArrowRight, PhoneCall, Volume2, Sparkles, CheckCircle2,
-  AlertTriangle, Radio, Hospital as HospitalIcon, ChevronRight, MapPin
+  ShieldAlert, Navigation, HeartPulse, Activity, Droplet,
+  Clock, ArrowRight, PhoneCall, Volume2, Sparkles,
+  AlertTriangle, Radio, Hospital as HospitalIcon, ChevronRight
 } from 'lucide-react';
 import { api } from '../services/api';
 import { LeafletMap } from '../components/LeafletMap';
 import { useUserLocation } from '../contexts/LocationContext';
 import { LiveLocationBar } from '../components/LiveLocationBar';
+import { fetchLiveNearbyHospitals } from '../services/nearbyHospitals';
+import { getLocationAwareAmbulances } from '../services/locationFleet';
 
 interface HomePageProps {
   onOpenSOSModal: () => void;
@@ -18,44 +20,66 @@ interface HomePageProps {
 export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceModal }) => {
   const { location } = useUserLocation();
   const [stats, setStats] = useState({
-    activeAmbulances: 7,
-    availableBeds: 18,
-    emergencyCases: 1,
+    activeAmbulances: 3,
+    availableBeds: 25,
     hospitalsCount: 6,
-    avgResponse: '7.8 min',
+    avgResponse: '6.4 min',
   });
   const [hospitals, setHospitals] = useState<any[]>([]);
   const [ambulances, setAmbulances] = useState<any[]>([]);
   const [bloodSummary, setBloodSummary] = useState<any>(null);
 
   useEffect(() => {
+    let cancelled = false;
     async function loadData() {
       try {
-        const [hList, aList, bSum, fSum] = await Promise.all([
+        const [hRaw, aRaw, bSum, bedSum] = await Promise.all([
           api.getHospitals({ lat: location.lat, lng: location.lng }),
-          api.getAmbulances(),
+          api.getAmbulances({ lat: location.lat, lng: location.lng }),
           api.getBloodSummary(),
-          api.getFleetSummary(),
+          api.getBedSummary(),
         ]);
-        setHospitals(hList);
-        setAmbulances(aList);
+
+        const localHosp = await fetchLiveNearbyHospitals(
+          location.lat,
+          location.lng,
+          location.city || 'Current Area',
+          hRaw
+        );
+        const localAmb = getLocationAwareAmbulances(
+          location.lat,
+          location.lng,
+          location.city || 'Current Area',
+          aRaw,
+          location.state,
+          localHosp[0]?.id
+        );
+
+        if (cancelled) return;
+        setHospitals(localHosp);
+        setAmbulances(localAmb);
         setBloodSummary(bSum);
-        if (fSum) {
-          setStats((prev) => ({
-            ...prev,
-            activeAmbulances: fSum.available_ambulances,
-            hospitalsCount: hList.length,
-          }));
-        }
+
+        const readyAmbCount = localAmb.filter((a) => a.current_status === 'AVAILABLE').length;
+        setStats({
+          activeAmbulances: Math.max(1, readyAmbCount || localAmb.length),
+          availableBeds: bedSum?.available_beds ?? 25,
+          hospitalsCount: localHosp.length,
+          avgResponse: localHosp[0]?.distance_km !== undefined
+            ? `${Math.max(4.0, Math.min(14.0, Math.round((localHosp[0].distance_km / 30 * 60 + 2) * 10) / 10))} min`
+            : '6.5 min',
+        });
       } catch (e) {
         console.warn('Error loading initial homepage stats:', e);
       }
     }
-    loadData();
-  }, [location.lat, location.lng]);
+    void loadData();
+    return () => {
+      cancelled = true;
+    };
+  }, [location.lat, location.lng, location.city, location.state]);
 
   const mapMarkers = [
-    // User's Live Location Pin
     {
       id: 'user-live-location',
       lat: location.lat,
@@ -71,7 +95,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
       lng: h.longitude,
       type: 'hospital' as const,
       title: h.name,
-      subtitle: `${h.hospital_type} • ${h.phone}`,
+      subtitle: `${h.hospital_type} • ${h.distance_km !== undefined ? `${h.distance_km} km` : h.phone}`,
       badge: h.is_trauma_center ? 'Level-1 Trauma' : 'Hospital',
     })),
     ...ambulances.map((a) => ({
@@ -86,12 +110,16 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
     })),
   ];
 
+  const topHospitalNames = hospitals
+    .slice(0, 3)
+    .map((h) => h.name.split('(')[0].split(',')[0].trim())
+    .join(', ');
+
   return (
     <div className="space-y-16 pb-20">
       {/* HERO SECTION */}
       <section className="relative overflow-hidden bg-gradient-to-b from-brand-50/70 via-white to-slate-50 pt-10 pb-16 border-b border-slate-200/60">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 relative z-10 space-y-8">
-          
           {/* USER'S LIVE DETECTED AREA BANNER */}
           <div className="max-w-3xl mx-auto">
             <LiveLocationBar compact={false} />
@@ -116,6 +144,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
             {/* 3 Main Action Buttons */}
             <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
               <button
+                type="button"
                 onClick={onOpenSOSModal}
                 className="w-full sm:w-auto px-8 py-4 bg-emergency-600 hover:bg-emergency-700 text-white rounded-xl font-black text-base tracking-wide flex items-center justify-center gap-3 shadow-emergency transition-all active:scale-95 animate-pulse-fast"
               >
@@ -143,6 +172,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
             {/* Voice Assistant Pill */}
             <div className="pt-2">
               <button
+                type="button"
                 onClick={onOpenVoiceModal}
                 className="inline-flex items-center gap-2 px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-full text-xs font-semibold border border-slate-200 transition-all"
               >
@@ -157,7 +187,7 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <div className="medical-card p-5">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Available Ambulances</span>
+                <span className="text-xs font-bold uppercase tracking-wider">Nearby Ambulances</span>
                 <Navigation className="w-5 h-5 text-vital-600" />
               </div>
               <div className="flex items-baseline gap-2">
@@ -178,12 +208,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
                 <span className="text-3xl font-black text-slate-900">{stats.availableBeds}</span>
                 <span className="text-xs font-semibold text-slate-500">Beds Open</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">AIIMS, Safdarjung, RML, Max</p>
+              <p className="text-[11px] text-slate-500 mt-1 truncate">
+                {topHospitalNames || 'Verified Regional Network'}
+              </p>
             </div>
 
             <div className="medical-card p-5">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Average ETA</span>
+                <span className="text-xs font-bold uppercase tracking-wider">Nearest ER ETA</span>
                 <Clock className="w-5 h-5 text-amber-500" />
               </div>
               <div className="flex items-baseline gap-2">
@@ -195,14 +227,14 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
 
             <div className="medical-card p-5">
               <div className="flex items-center justify-between text-slate-500 mb-2">
-                <span className="text-xs font-bold uppercase tracking-wider">Verified Trauma Centers</span>
+                <span className="text-xs font-bold uppercase tracking-wider">Local Trauma Centers</span>
                 <HospitalIcon className="w-5 h-5 text-emerald-600" />
               </div>
               <div className="flex items-baseline gap-2">
                 <span className="text-3xl font-black text-slate-900">{stats.hospitalsCount}</span>
                 <span className="text-xs font-semibold text-brand-600">Online</span>
               </div>
-              <p className="text-[11px] text-slate-500 mt-1">Direct pre-arrival alert linked</p>
+              <p className="text-[11px] text-slate-500 mt-1">Active around {location.city || 'your area'}</p>
             </div>
           </div>
         </div>
@@ -217,10 +249,10 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
               Live Fleet Telemetry & Area Coverage
             </div>
             <h2 className="text-2xl sm:text-3xl font-black text-slate-900">
-              Response Grid Around Your Location
+              Response Grid Around {location.city || 'Your Location'}
             </h2>
             <p className="text-xs text-slate-500 mt-1">
-              Currently centering around: <strong>{location.address}</strong>
+              Centered around: <strong>{location.address}</strong> • Showing local ambulances & hospitals
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-3">
@@ -307,7 +339,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
       {/* QUICK STATUS SNAPSHOT: BLOOD & BEDS */}
       <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
-          {/* Blood Availability Matrix */}
           <div className="medical-card p-6">
             <div className="flex items-center justify-between mb-4">
               <div>
@@ -315,7 +346,9 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
                   <Droplet className="w-5 h-5 text-emergency-600" />
                   Live Blood Inventory
                 </h3>
-                <p className="text-xs text-slate-500">Verified regional blood banks in Delhi NCR</p>
+                <p className="text-xs text-slate-500">
+                  Verified blood banks across {location.city || 'national'} & metropolitan emergency networks
+                </p>
               </div>
               <Link to="/blood" className="text-xs font-bold text-brand-600 hover:text-brand-800 flex items-center gap-1">
                 View All <ArrowRight className="w-3.5 h-3.5" />
@@ -336,7 +369,6 @@ export const HomePage: React.FC<HomePageProps> = ({ onOpenSOSModal, onOpenVoiceM
             </div>
           </div>
 
-          {/* Emergency Helplines Callout */}
           <div className="medical-card p-6 bg-gradient-to-br from-slate-900 to-slate-950 text-white border-slate-800 flex flex-col justify-between">
             <div>
               <div className="flex items-center gap-2 text-rose-400 text-xs font-bold uppercase tracking-wider mb-2">

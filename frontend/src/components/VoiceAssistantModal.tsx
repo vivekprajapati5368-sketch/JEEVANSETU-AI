@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Mic, MicOff, Volume2, ShieldAlert, CheckCircle, AlertTriangle, ArrowRight, X } from 'lucide-react';
+import { Mic, MicOff, Volume2, ShieldAlert, AlertTriangle, ArrowRight, X } from 'lucide-react';
 import { api } from '../services/api';
 import { TriageResult } from '../types';
+import { useUserLocation } from '../contexts/LocationContext';
 
 interface VoiceAssistantModalProps {
   isOpen: boolean;
@@ -14,34 +15,45 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
   onClose,
   onSuccessSOS,
 }) => {
+  const { location } = useUserLocation();
   const [language, setLanguage] = useState<'hi' | 'en' | 'bn'>('hi');
   const [isListening, setIsListening] = useState(false);
   const [transcript, setTranscript] = useState('');
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [triage, setTriage] = useState<TriageResult | null>(null);
-  const [coords, setCoords] = useState<{ lat: number; lng: number }>({ lat: 28.5700, lng: 77.2080 });
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState('');
   const recognitionRef = useRef<any>(null);
 
   useEffect(() => {
-    if (navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (pos) => setCoords({ lat: pos.coords.latitude, lng: pos.coords.longitude }),
-        () => console.log('Using default Delhi NCR coordinates')
-      );
-    }
-  }, []);
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => {
+      document.removeEventListener('keydown', handleEsc);
+      if (recognitionRef.current) {
+        try {
+          recognitionRef.current.stop();
+        } catch {
+          // ignore
+        }
+      }
+    };
+  }, [isOpen, onClose]);
 
   const languageMap = {
-    hi: { code: 'hi-IN', label: 'हिन्दी (Hindi)', placeholder: 'बोलिए... जैसे: "मेरा एक्सीडेंट हो गया है रिंग रोड पर, तुरंत एंबुलेंस भेजो"' },
-    en: { code: 'en-IN', label: 'English', placeholder: 'Speak now... e.g. "Severe bike accident near AIIMS, two people injured, bleeding heavily"' },
+    hi: { code: 'hi-IN', label: 'हिन्दी (Hindi)', placeholder: 'बोलिए... जैसे: "मेरा एक्सीडेंट हो गया है मुख्य सड़क पर, तुरंत एंबुलेंस भेजो"' },
+    en: { code: 'en-IN', label: 'English', placeholder: `Speak now... e.g. "Severe bike accident in ${location.city || 'my area'}, two people injured"` },
     bn: { code: 'bn-IN', label: 'বাংলা (Bengali)', placeholder: 'বলুন... যেমন: "আমার দুর্ঘটনা ঘটেছে, অবিলম্বে একটি অ্যাম্বুলেন্স পাঠান"' }
   };
 
   const startListening = () => {
+    setErrorMsg('');
     const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
     if (!SpeechRecognition) {
-      alert('Speech recognition is not supported in this browser. You can type your emergency below.');
+      setErrorMsg('Browser speech recognition is unavailable here. Type your emergency description below.');
       return;
     }
 
@@ -80,17 +92,18 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
 
   const handleAnalyze = async () => {
     if (!transcript.trim()) return;
+    setErrorMsg('');
     setIsAnalyzing(true);
     try {
       const res = await api.voiceTriage({
         transcript,
         language,
-        latitude: coords.lat,
-        longitude: coords.lng,
+        latitude: location.lat,
+        longitude: location.lng,
       });
       setTriage(res);
     } catch (err: any) {
-      alert('Triage analysis error: ' + err.message);
+      setErrorMsg('Triage analysis error: ' + err.message);
     } finally {
       setIsAnalyzing(false);
     }
@@ -98,6 +111,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
 
   const handleConfirmEmergency = async () => {
     if (!triage) return;
+    setErrorMsg('');
     setIsSubmitting(true);
     try {
       const emergency = await api.createEmergency({
@@ -107,9 +121,9 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
         severity: triage.severity,
         injured_count: triage.injured_count,
         description: `[Voice SOS ${language.toUpperCase()}] ${transcript}`,
-        latitude: coords.lat,
-        longitude: coords.lng,
-        address: 'Voice SOS Identified Incident Location',
+        latitude: location.lat,
+        longitude: location.lng,
+        address: location.address || 'Voice SOS Identified Live Location',
       });
 
       if (onSuccessSOS) {
@@ -117,7 +131,7 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
       }
       onClose();
     } catch (err: any) {
-      alert('Error creating SOS report: ' + err.message);
+      setErrorMsg('Error creating SOS report: ' + err.message);
     } finally {
       setIsSubmitting(false);
     }
@@ -126,10 +140,17 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="voice-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+    >
       <div className="bg-white rounded-2xl shadow-elevated border border-slate-200 max-w-xl w-full p-6 relative max-h-[90vh] overflow-y-auto">
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close voice assistant modal"
           className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
         >
           <X className="w-5 h-5" />
@@ -140,16 +161,28 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
             <Volume2 className="w-6 h-6 animate-pulse" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-slate-900">AI Emergency Voice Assistant</h3>
-            <p className="text-xs text-slate-500">Autonomous Triaging in Hindi, English, & Bengali</p>
+            <h2 id="voice-modal-title" className="text-xl font-bold text-slate-900">
+              AI Emergency Voice Assistant
+            </h2>
+            <p className="text-xs text-slate-500">
+              Triaging in Hindi, English & Bengali • Location: <strong>{location.city}</strong>
+            </p>
           </div>
         </div>
+
+        {errorMsg && (
+          <div role="alert" className="mb-3 p-3 bg-amber-50 border border-amber-200 rounded-xl text-amber-800 text-xs font-semibold">
+            {errorMsg}
+          </div>
+        )}
 
         {/* Language Selector */}
         <div className="flex gap-2 mb-4 bg-slate-100 p-1 rounded-lg">
           {(['hi', 'en', 'bn'] as const).map((l) => (
             <button
               key={l}
+              type="button"
+              aria-pressed={language === l}
               onClick={() => setLanguage(l)}
               className={`flex-1 py-1.5 text-xs font-semibold rounded-md transition-all ${
                 language === l ? 'bg-white text-brand-700 shadow-sm' : 'text-slate-600 hover:text-slate-900'
@@ -162,7 +195,9 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
 
         {/* Voice Input Box */}
         <div className="relative mb-4">
+          <label htmlFor="voice-transcript-input" className="sr-only">Emergency description transcript</label>
           <textarea
+            id="voice-transcript-input"
             value={transcript}
             onChange={(e) => setTranscript(e.target.value)}
             rows={3}
@@ -246,12 +281,13 @@ export const VoiceAssistantModal: React.FC<VoiceAssistantModalProps> = ({
             </div>
 
             <button
+              type="button"
               onClick={handleConfirmEmergency}
               disabled={isSubmitting}
               className="w-full mt-3 py-3 bg-emergency-600 hover:bg-emergency-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-emergency transition-all"
             >
               <ShieldAlert className="w-5 h-5" />
-              {isSubmitting ? 'Dispatching Emergency Services...' : 'Confirm & Dispatch Emergency SOS'}
+              {isSubmitting ? 'Sending Emergency SOS...' : 'Confirm & Send Emergency SOS'}
             </button>
           </div>
         )}

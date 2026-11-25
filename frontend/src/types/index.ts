@@ -103,6 +103,7 @@ export interface Ambulance {
   speed_kmh: number;
   fuel_level: number;
   equipment_summary: string;
+  distance_km?: number;
   updated_at: string;
 }
 

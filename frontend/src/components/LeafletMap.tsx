@@ -1,7 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import L from 'leaflet';
 
-interface MapMarker {
+export interface MapMarker {
   id: string | number;
   lat: number;
   lng: number;
@@ -24,8 +24,8 @@ interface LeafletMapProps {
 }
 
 export const LeafletMap: React.FC<LeafletMapProps> = ({
-  center = [28.6139, 77.2090], // Delhi center default
-  zoom = 12,
+  center = [22.5626, 88.3630],
+  zoom = 13,
   markers = [],
   onLocationSelect,
   interactive = true,
@@ -36,46 +36,57 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
   const mapInstanceRef = useRef<L.Map | null>(null);
   const markersLayerRef = useRef<L.LayerGroup | null>(null);
   const routeLayerRef = useRef<L.Polyline | null>(null);
+  const lastBoundsKeyRef = useRef<string>('');
+  const onSelectRef = useRef(onLocationSelect);
 
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    onSelectRef.current = onLocationSelect;
+  }, [onLocationSelect]);
 
-    if (!mapInstanceRef.current) {
-      const map = L.map(mapContainerRef.current, {
-        center,
-        zoom,
-        zoomControl: interactive,
-        dragging: interactive,
-        scrollWheelZoom: interactive,
-      });
+  // Initialize Leaflet Map once and clean up strictly on unmount
+  useEffect(() => {
+    const container = mapContainerRef.current;
+    if (!container) return;
 
-      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-        attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
-        maxZoom: 19,
-      }).addTo(map);
+    const map = L.map(container, {
+      center,
+      zoom,
+      zoomControl: interactive,
+      dragging: interactive,
+      scrollWheelZoom: interactive,
+    });
 
-      markersLayerRef.current = L.layerGroup().addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
+    }).addTo(map);
 
-      if (onLocationSelect) {
-        map.on('click', (e: L.LeafletMouseEvent) => {
-          onLocationSelect(e.latlng.lat, e.latlng.lng);
-        });
-      }
+    markersLayerRef.current = L.layerGroup().addTo(map);
+    map.on('click', (e: L.LeafletMouseEvent) => {
+      onSelectRef.current?.(e.latlng.lat, e.latlng.lng);
+    });
 
-      mapInstanceRef.current = map;
-    }
+    mapInstanceRef.current = map;
 
     return () => {
-      // Keep map alive or cleanup on unmount
+      map.remove();
+      mapInstanceRef.current = null;
+      markersLayerRef.current = null;
+      routeLayerRef.current = null;
+      lastBoundsKeyRef.current = '';
     };
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interactive]);
 
-  // Update center when changed
+  const centerLat = center[0];
+  const centerLng = center[1];
+
+  // Update center cleanly when no multi-point route bounds are locking the viewport
   useEffect(() => {
-    if (mapInstanceRef.current && center) {
-      mapInstanceRef.current.setView(center, zoom, { animate: true });
+    if (mapInstanceRef.current && routeCoordinates.length < 2) {
+      mapInstanceRef.current.setView([centerLat, centerLng], zoom, { animate: true });
     }
-  }, [center[0], center[1], zoom]);
+  }, [centerLat, centerLng, zoom, routeCoordinates.length]);
 
   // Update markers
   useEffect(() => {
@@ -106,8 +117,8 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
         `;
       } else {
         iconHtml = `
-          <div class="flex items-center justify-center w-8 h-8 bg-blue-500 text-white rounded-full shadow border-2 border-white">
-            <div class="w-3 h-3 bg-white rounded-full"></div>
+          <div class="flex items-center justify-center w-8 h-8 bg-blue-600 text-white rounded-full shadow-lg border-2 border-white">
+            <div class="w-3 h-3 bg-white rounded-full animate-ping-slow"></div>
           </div>
         `;
       }
@@ -138,7 +149,13 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
     });
   }, [markers]);
 
-  // Update Route Polyline
+  const routeKey = routeCoordinates.map(([la, ln]) => `${la.toFixed(4)},${ln.toFixed(4)}`).join('|');
+  // Re-fit bounds only when route destination/origin signature meaningfully changes (avoid jitter during motion)
+  const routeEndpointsKey =
+    routeCoordinates.length >= 2
+      ? `${routeCoordinates[routeCoordinates.length - 1][0].toFixed(3)},${routeCoordinates[routeCoordinates.length - 1][1].toFixed(3)}|${routeCoordinates[0][0].toFixed(2)},${routeCoordinates[0][1].toFixed(2)}`
+      : '';
+
   useEffect(() => {
     if (!mapInstanceRef.current) return;
 
@@ -147,21 +164,27 @@ export const LeafletMap: React.FC<LeafletMapProps> = ({
       routeLayerRef.current = null;
     }
 
-    if (routeCoordinates && routeCoordinates.length >= 2) {
+    if (routeCoordinates.length >= 2) {
       routeLayerRef.current = L.polyline(routeCoordinates, {
         color: '#0284c7',
         weight: 5,
-        opacity: 0.8,
+        opacity: 0.85,
         dashArray: '10, 8',
       }).addTo(mapInstanceRef.current);
 
-      mapInstanceRef.current.fitBounds(routeLayerRef.current.getBounds(), { padding: [40, 40] });
+      if (routeEndpointsKey !== lastBoundsKeyRef.current) {
+        lastBoundsKeyRef.current = routeEndpointsKey;
+        mapInstanceRef.current.fitBounds(routeLayerRef.current.getBounds(), { padding: [48, 48], maxZoom: 15 });
+      }
+    } else {
+      lastBoundsKeyRef.current = '';
     }
-  }, [routeCoordinates]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [routeKey, routeEndpointsKey]);
 
   return (
     <div className={`relative overflow-hidden rounded-xl border border-slate-200/80 shadow-subtle ${className}`}>
-      <div ref={mapContainerRef} className="h-full w-full" />
+      <div ref={mapContainerRef} className="h-full w-full" aria-label="Interactive emergency response map" />
     </div>
   );
 };

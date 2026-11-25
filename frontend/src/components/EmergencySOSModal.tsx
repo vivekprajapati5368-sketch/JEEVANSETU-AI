@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldAlert, PhoneCall, MapPin, Check, X, ArrowRight, Navigation, RefreshCw } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { ShieldAlert, PhoneCall, Check, X, ArrowRight, Navigation, RefreshCw } from 'lucide-react';
 import { api } from '../services/api';
 import { LeafletMap } from './LeafletMap';
 import { useUserLocation } from '../contexts/LocationContext';
@@ -41,14 +42,17 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
   const [showMapPicker, setShowMapPicker] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isLocating, setIsLocating] = useState(false);
+  const [submitError, setSubmitError] = useState('');
   const [submittedEmergency, setSubmittedEmergency] = useState<any | null>(null);
 
   useEffect(() => {
-    if (location) {
-      setCoords({ lat: location.lat, lng: location.lng });
-      setLocationName(location.address);
-    }
-  }, [location]);
+    if (!isOpen) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', handleEsc);
+    return () => document.removeEventListener('keydown', handleEsc);
+  }, [isOpen, onClose]);
 
   const handleRefreshGPS = async () => {
     setIsLocating(true);
@@ -62,6 +66,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSubmitError('');
     setIsSubmitting(true);
     try {
       const result = await api.createEmergency({
@@ -80,7 +85,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
         onSuccessSOS(result);
       }
     } catch (err: any) {
-      alert('Error initiating Emergency SOS: ' + err.message);
+      setSubmitError(err.message || 'Unable to log emergency report.');
     } finally {
       setIsSubmitting(false);
     }
@@ -89,10 +94,17 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
   if (!isOpen) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in overflow-y-auto">
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="sos-modal-title"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-sm animate-fade-in overflow-y-auto"
+    >
       <div className="bg-white rounded-2xl shadow-elevated border border-slate-200 max-w-2xl w-full p-6 relative max-h-[92vh] overflow-y-auto my-auto">
         <button
+          type="button"
           onClick={onClose}
+          aria-label="Close SOS modal"
           className="absolute top-4 right-4 p-2 text-slate-400 hover:text-slate-600 rounded-full hover:bg-slate-100"
         >
           <X className="w-5 h-5" />
@@ -105,13 +117,13 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
             </div>
             <div>
               <span className="text-xs font-bold uppercase tracking-widest text-vital-600 bg-vital-50 px-3 py-1 rounded-full border border-vital-200">
-                EMERGENCY SOS DISPATCHED
+                EMERGENCY SOS LOGGED • DISPATCH PENDING
               </span>
-              <h3 className="text-2xl font-black text-slate-900 mt-2">
+              <h2 id="sos-modal-title" className="text-2xl font-black text-slate-900 mt-2">
                 Emergency Code: {submittedEmergency.emergency_code}
-              </h3>
+              </h2>
               <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
-                Incident logged in national emergency pipeline. Nearby ambulances and designated trauma centers have been automatically alerted.
+                Incident logged at your live GPS location. Control room operators and nearby standby trauma units have been alerted.
               </p>
             </div>
 
@@ -125,23 +137,26 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                 <span className="font-bold text-slate-800">{submittedEmergency.injured_count} person(s)</span>
               </div>
               <div className="flex justify-between border-b border-slate-200 pb-2">
-                <span className="text-slate-500">Dispatch Location:</span>
-                <span className="font-bold text-slate-800">{submittedEmergency.address}</span>
+                <span className="text-slate-500">Incident Location:</span>
+                <span className="font-bold text-slate-800 text-right max-w-xs">{submittedEmergency.address}</span>
               </div>
               <div className="flex justify-between">
                 <span className="text-slate-500">Coordinates:</span>
-                <span className="font-mono text-slate-700">{submittedEmergency.latitude.toFixed(5)}, {submittedEmergency.longitude.toFixed(5)}</span>
+                <span className="font-mono text-slate-700">
+                  {Number(submittedEmergency.latitude).toFixed(5)}, {Number(submittedEmergency.longitude).toFixed(5)}
+                </span>
               </div>
             </div>
 
             <div className="flex flex-col sm:flex-row gap-3 pt-2">
-              <a
-                href={`/track?code=${submittedEmergency.emergency_code}`}
+              <Link
+                to={`/track?code=${submittedEmergency.emergency_code}`}
+                onClick={onClose}
                 className="flex-1 py-3 bg-brand-600 hover:bg-brand-700 text-white rounded-xl font-bold text-sm flex items-center justify-center gap-2 shadow-card"
               >
                 Track Ambulance & Live Route
                 <ArrowRight className="w-4 h-4" />
-              </a>
+              </Link>
               <a
                 href="tel:112"
                 className="py-3 px-5 bg-emergency-50 hover:bg-emergency-100 text-emergency-700 border border-emergency-200 rounded-xl font-bold text-sm flex items-center justify-center gap-2"
@@ -152,32 +167,39 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
           </div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Header */}
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-10 h-10 rounded-xl bg-emergency-600 text-white flex items-center justify-center shadow-emergency">
                   <ShieldAlert className="w-6 h-6 animate-pulse" />
                 </div>
                 <div>
-                  <h3 className="text-lg font-black text-slate-900 tracking-tight">ONE-TAP PUBLIC EMERGENCY SOS</h3>
+                  <h2 id="sos-modal-title" className="text-lg font-black text-slate-900 tracking-tight">
+                    ONE-TAP PUBLIC EMERGENCY SOS
+                  </h2>
                   <p className="text-xs text-slate-500">Live GPS Area Dispatch • Zero registration required</p>
                 </div>
               </div>
               <a
                 href="tel:112"
-                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-emergency-50 text-emergency-700 border border-emergency-200 rounded-lg text-xs font-bold hover:bg-emergency-100"
+                className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 bg-emergency-50 text-emergency-700 border border-emergency-200 rounded-lg text-xs font-bold hover:bg-emergency-100 mr-8"
               >
                 <PhoneCall className="w-3.5 h-3.5" /> Call India 112
               </a>
             </div>
 
+            {submitError && (
+              <div role="alert" className="p-3 bg-rose-50 border border-rose-200 rounded-xl text-rose-700 text-xs font-semibold">
+                {submitError}
+              </div>
+            )}
+
             {/* LIVE GPS LOCATION BOX */}
             <div className="bg-brand-50/70 border border-brand-200 rounded-xl p-3 text-xs space-y-2">
               <div className="flex items-center justify-between">
-                <span className="font-bold text-brand-900 flex items-center gap-1.5">
+                <label htmlFor="sos-location-input" className="font-bold text-brand-900 flex items-center gap-1.5">
                   <Navigation className="w-3.5 h-3.5 text-brand-600 animate-pulse" />
                   Your Live Detected Emergency Location
-                </span>
+                </label>
                 <button
                   type="button"
                   onClick={handleRefreshGPS}
@@ -190,6 +212,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
               </div>
 
               <input
+                id="sos-location-input"
                 type="text"
                 required
                 value={locationName}
@@ -235,12 +258,13 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
 
             {/* Category Select */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1.5">Select Emergency Category</label>
+              <span className="block text-xs font-bold text-slate-700 mb-1.5">Select Emergency Category</span>
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
                 {ACCIDENT_CATEGORIES.map((cat) => (
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={accidentType === cat}
                     onClick={() => setAccidentType(cat)}
                     className={`py-2 px-2.5 text-xs font-semibold rounded-xl border text-left transition-all ${
                       accidentType === cat
@@ -257,12 +281,13 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
             {/* Severity & Injured count */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Severity Level</label>
+                <span className="block text-xs font-bold text-slate-700 mb-1">Severity Level</span>
                 <div className="flex gap-1.5">
                   {(['CRITICAL', 'HIGH', 'MEDIUM'] as const).map((s) => (
                     <button
                       key={s}
                       type="button"
+                      aria-pressed={severity === s}
                       onClick={() => setSeverity(s)}
                       className={`flex-1 py-1.5 text-xs font-bold rounded-lg border transition-all ${
                         severity === s
@@ -279,10 +304,11 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Number of Injured</label>
+                <span className="block text-xs font-bold text-slate-700 mb-1">Number of Injured</span>
                 <div className="flex items-center border border-slate-300 rounded-lg overflow-hidden h-[34px]">
                   <button
                     type="button"
+                    aria-label="Decrease injured count"
                     onClick={() => setInjuredCount(Math.max(1, injuredCount - 1))}
                     className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                   >
@@ -291,6 +317,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                   <span className="flex-1 text-center font-bold text-sm text-slate-900">{injuredCount}</span>
                   <button
                     type="button"
+                    aria-label="Increase injured count"
                     onClick={() => setInjuredCount(injuredCount + 1)}
                     className="px-3 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold"
                   >
@@ -303,9 +330,11 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
             {/* Contact Phone & Name */}
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Your Contact Phone *</label>
+                <label htmlFor="sos-caller-phone" className="block text-xs font-bold text-slate-700 mb-1">Your Contact Phone *</label>
                 <input
+                  id="sos-caller-phone"
                   type="tel"
+                  autoComplete="tel"
                   required
                   value={callerPhone}
                   onChange={(e) => setCallerPhone(e.target.value)}
@@ -314,9 +343,11 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Your Name / Witness</label>
+                <label htmlFor="sos-caller-name" className="block text-xs font-bold text-slate-700 mb-1">Your Name / Witness</label>
                 <input
+                  id="sos-caller-name"
                   type="text"
+                  autoComplete="name"
                   value={callerName}
                   onChange={(e) => setCallerName(e.target.value)}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800"
@@ -327,8 +358,9 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
 
             {/* Description */}
             <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">Incident Details / Condition of Victims</label>
+              <label htmlFor="sos-description" className="block text-xs font-bold text-slate-700 mb-1">Incident Details / Condition of Victims</label>
               <textarea
+                id="sos-description"
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={2}
@@ -344,7 +376,7 @@ export const EmergencySOSModal: React.FC<EmergencySOSModalProps> = ({
               className="w-full py-3.5 bg-emergency-600 hover:bg-emergency-700 text-white rounded-xl font-bold text-base flex items-center justify-center gap-2 shadow-emergency transition-all active:scale-[0.99] disabled:opacity-50"
             >
               <ShieldAlert className="w-5 h-5" />
-              {isSubmitting ? 'DISPATCHING EMERGENCY AMBULANCES...' : 'SEND EMERGENCY SOS NOW'}
+              {isSubmitting ? 'SENDING EMERGENCY SOS...' : 'SEND EMERGENCY SOS NOW'}
             </button>
           </form>
         )}

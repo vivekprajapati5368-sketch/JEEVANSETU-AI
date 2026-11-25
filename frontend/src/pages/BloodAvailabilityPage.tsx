@@ -1,17 +1,19 @@
-import React, { useState, useEffect } from 'react';
-import { Droplet, PhoneCall, ShieldCheck, Search, MapPin, CheckCircle, Award } from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Droplet, PhoneCall, ShieldCheck, MapPin } from 'lucide-react';
 import { api } from '../services/api';
 import { BloodBank } from '../types';
+import { useUserLocation } from '../contexts/LocationContext';
 
 const BLOOD_GROUPS = ['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'];
 
 export const BloodAvailabilityPage: React.FC = () => {
+  const { location } = useUserLocation();
   const [bloodBanks, setBloodBanks] = useState<BloodBank[]>([]);
-  const [summary, setSummary] = useState<any | null>(null);
+  const [summary, setSummary] = useState<{ total_units_available: number; blood_groups?: Record<string, number> } | null>(null);
   const [selectedGroup, setSelectedGroup] = useState<string>('ALL');
   const [loading, setLoading] = useState(true);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const [banks, sum] = await Promise.all([
@@ -25,11 +27,11 @@ export const BloodAvailabilityPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }
+  }, [selectedGroup]);
 
   useEffect(() => {
-    loadData();
-  }, [selectedGroup]);
+    void loadData();
+  }, [loadData]);
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
@@ -44,7 +46,7 @@ export const BloodAvailabilityPage: React.FC = () => {
             Blood Bank Inventory & Donor Center Matrix
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Verified licensed blood banks compliant with e-RaktKosh standards in Delhi NCR
+            Verified licensed blood banks compliant with e-RaktKosh standards ({location.city || 'Regional'} & national dispatch grid)
           </p>
         </div>
       </div>

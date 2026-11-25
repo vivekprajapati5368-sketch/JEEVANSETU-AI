@@ -1,8 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  FileText, Plus, ShieldCheck, HeartPulse, User, Clock,
-  CheckCircle, Search, Stethoscope, RefreshCw
-} from 'lucide-react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Plus, ShieldCheck, Stethoscope, X } from 'lucide-react';
 import { api } from '../services/api';
 import { PatientEmergencyRecord } from '../types';
 
@@ -23,8 +20,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
   const [treatmentNotes, setTreatmentNotes] = useState('');
   const [attendingDoctor, setAttendingDoctor] = useState('Dr. Rajiv Sharma');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
 
-  async function loadData() {
+  const loadData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await api.getPatientRecords();
@@ -34,15 +32,27 @@ export const DigitalPatientRecordsPage: React.FC = () => {
     } finally {
       setLoading(false);
     }
-  }
+  }, []);
 
   useEffect(() => {
-    loadData();
-  }, []);
+    void loadData();
+  }, [loadData]);
+
+  useEffect(() => {
+    if (!showCreateModal) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowCreateModal(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showCreateModal]);
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
+    setSubmitError(null);
     try {
       await api.createPatientRecord({
         emergency_id: Number(emergencyId),
@@ -58,9 +68,12 @@ export const DigitalPatientRecordsPage: React.FC = () => {
         status: 'UNDER_TREATMENT',
       });
       setShowCreateModal(false);
-      loadData();
-    } catch (err: any) {
-      alert('Error creating patient record: ' + err.message);
+      setPatientName('');
+      setReportedInjuries('');
+      setTreatmentNotes('');
+      await loadData();
+    } catch (err) {
+      setSubmitError('Error creating patient record: ' + (err instanceof Error ? err.message : 'Unknown error'));
     } finally {
       setIsSubmitting(false);
     }
@@ -101,7 +114,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
 
       {/* Search */}
       <div className="max-w-md">
+        <label htmlFor="patient-records-search" className="sr-only">Search emergency patient records</label>
         <input
+          id="patient-records-search"
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -173,15 +188,61 @@ export const DigitalPatientRecordsPage: React.FC = () => {
 
       {/* CREATE MODAL */}
       {showCreateModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in">
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="ehr-create-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in"
+        >
           <div className="bg-white rounded-2xl shadow-elevated border border-slate-200 max-w-lg w-full p-6 relative max-h-[90vh] overflow-y-auto">
-            <h3 className="text-lg font-black text-slate-900 mb-1">Log Emergency Patient Record</h3>
+            <button
+              type="button"
+              onClick={() => setShowCreateModal(false)}
+              aria-label="Close patient EHR dialog"
+              className="absolute top-4 right-4 p-1.5 rounded-lg text-slate-400 hover:text-slate-600 hover:bg-slate-100"
+            >
+              <X className="w-4 h-4" />
+            </button>
+
+            <h3 id="ehr-create-modal-title" className="text-lg font-black text-slate-900 mb-1">Log Emergency Patient Record</h3>
             <p className="text-xs text-slate-500 mb-4">Attach clinical triage information to active emergency</p>
 
+            {submitError && (
+              <div role="alert" className="mb-3 p-2.5 bg-rose-50 border border-rose-200 rounded-lg text-rose-700 text-xs font-medium">
+                {submitError}
+              </div>
+            )}
+
             <form onSubmit={handleCreate} className="space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div>
+                  <label htmlFor="ehr-emergency-id" className="block text-xs font-bold text-slate-700 mb-1">Emergency ID *</label>
+                  <input
+                    id="ehr-emergency-id"
+                    type="number"
+                    min={1}
+                    required
+                    value={emergencyId}
+                    onChange={(e) => setEmergencyId(Math.max(1, Number(e.target.value)))}
+                    className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="ehr-attending-doctor" className="block text-xs font-bold text-slate-700 mb-1">Attending Physician</label>
+                  <input
+                    id="ehr-attending-doctor"
+                    type="text"
+                    value={attendingDoctor}
+                    onChange={(e) => setAttendingDoctor(e.target.value)}
+                    className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800"
+                  />
+                </div>
+              </div>
+
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Patient Name</label>
+                <label htmlFor="ehr-patient-name" className="block text-xs font-bold text-slate-700 mb-1">Patient Name</label>
                 <input
+                  id="ehr-patient-name"
                   type="text"
                   value={patientName}
                   onChange={(e) => setPatientName(e.target.value)}
@@ -192,8 +253,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
 
               <div className="grid grid-cols-3 gap-2">
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Age</label>
+                  <label htmlFor="ehr-age" className="block text-xs font-bold text-slate-700 mb-1">Age</label>
                   <input
+                    id="ehr-age"
                     type="number"
                     value={age}
                     onChange={(e) => setAge(e.target.value ? Number(e.target.value) : '')}
@@ -202,8 +264,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Gender</label>
+                  <label htmlFor="ehr-gender" className="block text-xs font-bold text-slate-700 mb-1">Gender</label>
                   <select
+                    id="ehr-gender"
                     value={gender}
                     onChange={(e) => setGender(e.target.value)}
                     className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800"
@@ -214,8 +277,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
                   </select>
                 </div>
                 <div>
-                  <label className="block text-xs font-bold text-slate-700 mb-1">Blood Group</label>
+                  <label htmlFor="ehr-blood-group" className="block text-xs font-bold text-slate-700 mb-1">Blood Group</label>
                   <select
+                    id="ehr-blood-group"
                     value={bloodGroup}
                     onChange={(e) => setBloodGroup(e.target.value)}
                     className="w-full text-xs p-2.5 rounded-lg border border-slate-300 text-slate-800 font-bold"
@@ -228,8 +292,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Reported Injuries *</label>
+                <label htmlFor="ehr-reported-injuries" className="block text-xs font-bold text-slate-700 mb-1">Reported Injuries *</label>
                 <textarea
+                  id="ehr-reported-injuries"
                   required
                   value={reportedInjuries}
                   onChange={(e) => setReportedInjuries(e.target.value)}
@@ -240,8 +305,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Vitals Summary</label>
+                <label htmlFor="ehr-vitals-summary" className="block text-xs font-bold text-slate-700 mb-1">Vitals Summary</label>
                 <input
+                  id="ehr-vitals-summary"
                   type="text"
                   value={vitalsSummary}
                   onChange={(e) => setVitalsSummary(e.target.value)}
@@ -250,8 +316,9 @@ export const DigitalPatientRecordsPage: React.FC = () => {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-slate-700 mb-1">Treatment & Clinical Notes</label>
+                <label htmlFor="ehr-treatment-notes" className="block text-xs font-bold text-slate-700 mb-1">Treatment & Clinical Notes</label>
                 <textarea
+                  id="ehr-treatment-notes"
                   value={treatmentNotes}
                   onChange={(e) => setTreatmentNotes(e.target.value)}
                   rows={2}
