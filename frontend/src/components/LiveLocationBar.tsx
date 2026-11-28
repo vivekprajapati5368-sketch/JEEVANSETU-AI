@@ -223,7 +223,7 @@ export const LiveLocationBar: React.FC<{ compact?: boolean }> = ({ compact = fal
         <span className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400">
           Quick Switch Hub:
         </span>
-        {QUICK_PRESETS.slice(0, 5).map((p) => {
+        {QUICK_PRESETS.map((p) => {
           const isActive = location.address === p.address;
           return (
             <button

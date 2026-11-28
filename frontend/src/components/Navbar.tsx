@@ -33,8 +33,8 @@ export const Navbar: React.FC<NavbarProps> = ({ onOpenSOSModal, onOpenVoiceModal
   }, []);
 
   const navLinks = [
-    { label: 'Find Hospital', path: '/hospitals', icon: HeartPulse },
-    { label: 'Track Ambulance', path: '/track', icon: Navigation },
+    { label: 'Hospitals', path: '/hospitals', icon: HeartPulse },
+    { label: 'Track GPS', path: '/track', icon: Navigation },
     { label: 'Beds', path: '/beds', icon: Activity },
     { label: 'Blood Bank', path: '/blood', icon: Droplet },
     { label: 'Doctors', path: '/doctors', icon: UserCheck },
